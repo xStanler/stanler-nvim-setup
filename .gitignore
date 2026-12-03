@@ -1,3 +1,6 @@
 *.swp
 *.bak
 .DS_Store
+
+# your plugin selection, written by the installer
+plugins.conf

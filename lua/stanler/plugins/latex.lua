@@ -1,3 +1,4 @@
+-- Plugin: LaTeX | vimtex: compile on save, live PDF preview, jump between source and PDF
 -- LaTeX: vimtex compiles and opens a PDF viewer that refreshes on every build.
 --   \ll  start/stop compiling     \lv  jump to cursor position in PDF
 --   \le  show errors              \lc  clean aux files

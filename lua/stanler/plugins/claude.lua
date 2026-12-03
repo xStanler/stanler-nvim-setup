@@ -1,3 +1,4 @@
+-- Plugin: Claude Code | Claude Code in a side panel, edits shown as diffs (needs the claude CLI)
 return {
 	-- Claude Code inside Neovim, in a side panel on the right.
 	-- Connects as an IDE: sees your selection/buffers, proposes edits as diffs.

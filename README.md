@@ -25,41 +25,81 @@ curl -fsSL https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/
 
 On macOS, install [Homebrew](https://brew.sh) first. On Linux the script uses `apt`, `dnf` or `pacman`, and asks for `sudo`.
 
+### Choosing plugins
+
+The installer asks which plugins you want. Everything is checked; uncheck what you don't need:
+
+```
+◆  Which plugins do you want?
+│  up/down move  space toggle  a all/none  enter confirm
+│  ❯ ◼ Autopairs  close brackets and quotes automatically
+│    ◼ Claude Code  Claude Code in a side panel, edits shown as diffs (needs the claude CLI)
+│    ◻ Comment  gcc / gc{motion} to comment lines
+│    ◼ Start screen  dashboard with recent files and projects
+│    …
+└
+```
+
+Your choice is saved in `plugins.conf` in the config folder (git ignores it). Tools are installed only for the plugins
+you pick: no Node/Java/language servers without *Language servers*, no tectonic or PDF viewer without *LaTeX*.
+
+**Add plugins later**, ones you left out or new ones from a later version, with `-update`. It pulls the latest
+config and asks only about the plugins you don't have yet (new ones checked, ones you turned down unchecked):
+
+```powershell
+.\install.ps1 -Update     # from the config folder, or without a clone:
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.ps1))) -Update
+```
+```sh
+~/.config/nvim/install.sh --update     # or without a clone:
+curl -fsSL https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.sh | bash -s -- --update
+```
+
+To **remove** a plugin, set it to `off` in `plugins.conf`, restart Neovim and run `:Lazy clean`.
+Without asking (automation): `NVIM_PLUGINS=all` or a list such as `NVIM_PLUGINS=lsp,telescope,claude`.
+
+A plugin added to the repo later stays off on your machines until you add it, and Neovim tells you on start
+that it's available. Each optional plugin is one file in `lua/stanler/plugins/` whose first line is
+`-- Plugin: <Name> | <description>`; files without that line (`core.lua`: colorscheme, icons) always load.
+
 ### What the script does
 
 | Step | Windows | macOS | Linux |
 |---|---|---|---|
 | Existing setup | asks: delete or back up ([below](#already-have-a-neovim-setup)) | same | same |
-| System packages | winget: git, mise, SumatraPDF | brew: git, mise, Skim | git, curl, unzip, zathura (+ mise via mise.run) |
+| System packages | winget: git, mise | brew: git, mise | git, curl, unzip (+ mise via mise.run) |
 | Clone config to | `%LOCALAPPDATA%\nvim` | `~/.config/nvim` | `~/.config/nvim` |
-| Tools via mise (global) | Neovim 0.12, Node LTS, Java 25, ripgrep, fd, ImageMagick, tectonic | same | same |
+| Choose plugins | checklist, all checked ([above](#choosing-plugins)) | same | same |
+| Tools via mise (global) | Neovim 0.12, plus for the chosen plugins: Node LTS + Java 25 (LSP), ripgrep + fd (Telescope), ImageMagick (images), tectonic (LaTeX) | same | same |
+| PDF viewer (LaTeX only) | SumatraPDF | Skim | zathura |
 | Put mise tools on PATH | adds shims to user PATH | `mise activate` in `.zshrc`/`.bashrc` | same |
 | Plugins | `:Lazy restore` (versions from `lazy-lock.json`) | same | same |
-| Language servers | clangd, pyright, jdtls, ts_ls, texlab | same | same |
+| Language servers (LSP only) | clangd, pyright, jdtls, ts_ls, texlab | same | same |
 
 When it finishes, **open a new terminal** (so PATH is reloaded) and run `nvim`.
 
 ### Already have a Neovim setup?
 
 Before installing anything, the script checks for a different Neovim setup on the machine. If it finds one,
-it lists the folders and asks what to do with them:
+it lists the folders and asks what to do with them (arrow keys, Enter):
 
 ```
-Found an existing Neovim setup:
-  C:\Users\you\AppData\Local\nvim
-  C:\Users\you\AppData\Local\nvim-data
-
-  [D] Delete it permanently
-  [B] Back it up (renamed to <folder>.bak-2026-12-03)
-  [Q] Quit, change nothing
-Choose d / b / q:
+●  Found an existing Neovim setup:
+│  C:\Users\you\AppData\Local\nvim
+│  C:\Users\you\AppData\Local\nvim-data
+│
+◆  What should happen to it?
+│  ● Back it up (renamed to <folder>.bak-2026-12-03)
+│  ○ Delete it permanently
+│  ○ Quit, change nothing
+└
 ```
 
 | Choice | Result |
 |---|---|
-| **D**: delete | Old config, plugins, language servers, history and cache are removed for good |
-| **B**: back up | Each folder is renamed to `<folder>.bak-<date>`. To go back, delete the new folder and rename the backup |
-| **Q**: quit | Nothing is changed |
+| **Back it up** | Each folder is renamed to `<folder>.bak-<date>`. To go back, delete the new folder and rename the backup |
+| **Delete** | Old config, plugins, language servers, history and cache are removed for good |
+| **Quit** (or Esc) | Nothing is changed |
 
 Folders it checks:
 
@@ -104,6 +144,7 @@ Notes:
 | Which server is attached? | `:checkhealth vim.lsp` |
 | Update tools (Node, Java…) | `mise upgrade` in a terminal |
 | Sync config to another machine | `git pull` in the config folder, then `:Lazy restore` |
+| Add / remove plugins | installer with `-update`, or edit `plugins.conf` ([details](#choosing-plugins)) |
 
 ### Language servers
 
