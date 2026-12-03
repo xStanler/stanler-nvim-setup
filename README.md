@@ -274,6 +274,7 @@ init.lua                       base options, loads lua/stanler
 install.ps1 / install.sh       installers
 lazy-lock.json                 pinned plugin versions (commit it)
 lua/stanler/
+  mise.lua                     puts mise tools on Neovim's PATH (works even with a stale terminal PATH)
   remap.lua                    keymaps, tab width, terminal
   lazy.lua                     lazy.nvim bootstrap (clones itself)
   plugins/
