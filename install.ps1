@@ -211,13 +211,12 @@ function Install-Launcher {
 	$launcher = Join-Path $bin "stanler-nvim.cmd"
 	$body = "@echo off`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"%LOCALAPPDATA%\nvim\install.ps1`" %*`r`n"
 	if (-not (Test-Path $launcher) -or (Get-Content $launcher -Raw) -ne $body) {
-		Step "Adding the stanler-nvim command ($launcher)"
 		New-Item -ItemType Directory -Force $bin | Out-Null
 		[IO.File]::WriteAllText($launcher, $body)
 	}
 	$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 	if (($userPath -split ";") -notcontains $bin) {
-		Step "Adding $bin to user PATH"
+		Add-Note "Added $bin to your PATH"
 		[Environment]::SetEnvironmentVariable("Path", "$bin;$userPath", "User")
 	}
 }
@@ -313,143 +312,235 @@ if ($Clean) {
 	return
 }
 
-Write-Intro $(if ($Update) { "stanler nvim setup: update" } else { "stanler nvim setup" })
+# ---------------------------------------------------------------- progress screen
+# Every step clears the screen and shows a progress bar, the steps done so far and the
+# current one with a spinner. Command output goes to $LogFile; it's shown only if a step fails.
+$LogFile = Join-Path $env:TEMP "stanler-nvim-install.log"
+$Fancy = (Test-Interactive) -and -not [Console]::IsOutputRedirected
+$Spin = @(0x280B, 0x2819, 0x2839, 0x2838, 0x283C, 0x2834, 0x2826, 0x2827, 0x2807, 0x280F | ForEach-Object { [string][char]$_ })
+$Check = [string][char]0x2714; $Cross = [string][char]0x2718
+$Script:Done = @(); $Script:Notes = @(); $Script:Current = $null; $Script:Total = 1
+$Script:StatusRow = 0; $Script:StepStart = Get-Date; $Script:ExitCode = 0
 
-# 1. Existing Neovim setup (anything in the config folder that isn't this repo)
-if ((Test-Path $ConfigDir) -and -not (Test-OwnClone)) {
-	if (Get-Process nvim -ErrorAction SilentlyContinue) {
-		throw "Neovim is running. Close every nvim window and run the script again."
-	}
-	$Old = @($ConfigDir, $DataDir) | Where-Object { Test-Path $_ }
+function Add-Note($msg) { $Script:Notes += $msg }
+
+function Show-Screen {
+	if (-not $Fancy) { return }
+	Clear-Host
+	Write-Intro $Script:Title
+	$n = $Script:Done.Count
+	$total = [Math]::Max($Script:Total, $n + [int][bool]$Script:Current)
+	$width = 30
+	$fill = [int][Math]::Floor($width * $n / [Math]::Max(1, $total))
+	Write-Host "$($G.Bar)  " -ForegroundColor DarkGray -NoNewline
+	Write-Host (([string][char]0x2588) * $fill) -ForegroundColor Cyan -NoNewline
+	Write-Host (([string][char]0x2591) * ($width - $fill)) -ForegroundColor DarkGray -NoNewline
+	Write-Host "  $n/$total" -ForegroundColor DarkGray
 	Write-Gap
-	Write-Host "$($G.Step)  " -ForegroundColor Yellow -NoNewline; Write-Host "Found an existing Neovim setup:" -ForegroundColor Yellow
-	$Old | ForEach-Object { Write-Note $_ }
+	foreach ($d in $Script:Done) { Write-Host "$Check  " -ForegroundColor Green -NoNewline; Write-Host $d }
+	$Script:StatusRow = [Console]::CursorTop
+}
 
-	$Choice = $env:NVIM_EXISTING
-	if ($Choice -notin "delete", "backup") {
-		if (-not (Test-Interactive)) { throw "No terminal to ask. Set `$env:NVIM_EXISTING = 'delete' or 'backup'." }
-		switch (Select-One "What should happen to it?" @("Back it up (renamed to <folder>.bak-$Stamp)", "Delete it permanently", "Quit, change nothing")) {
-			0 { $Choice = "backup" }
-			1 { $Choice = "delete" }
-			default { Write-Outro "Nothing changed."; return }
+# The current step's line: spinner, title, seconds so far
+function Show-Status($frame) {
+	if (-not $Fancy -or -not $Script:Current) { return }
+	[Console]::SetCursorPosition(0, $Script:StatusRow)
+	$secs = [int]((Get-Date) - $Script:StepStart).TotalSeconds
+	Write-Row "$($Spin[$frame % $Spin.Count])  " Cyan $Script:Current White "  ${secs}s" DarkGray
+}
+
+function Start-Step($title) {
+	$Script:Current = $title; $Script:StepStart = Get-Date
+	Add-Content $LogFile "`r`n==== $title"
+	if ($Fancy) { [Console]::CursorVisible = $false; Show-Screen; Show-Status 0 } else { Step $title }
+}
+function Complete-Step { $Script:Done += $Script:Current; $Script:Current = $null }
+
+function Stop-Failed($msg) {
+	if ($Fancy) { [Console]::CursorVisible = $true; [Console]::SetCursorPosition(0, $Script:StatusRow); Write-Row "$Cross  " Red "$($Script:Current) failed" White }
+	else { Write-Host "$Cross  $($Script:Current) failed" -ForegroundColor Red }
+	Write-Gap
+	Get-Content $LogFile -Tail 15 | ForEach-Object { Write-Note $_ }
+	Write-Gap
+	throw "$msg. Full log: $LogFile"
+}
+
+# Invoke-Native exe args [-AllowFail]: run a program with its output in the log, spinner meanwhile.
+# Sets $Script:ExitCode; stops the install on failure unless -AllowFail.
+function Invoke-Native {
+	param([string]$Exe, [string[]]$ArgList, [switch]$AllowFail)
+	Add-Content $LogFile "> $Exe $($ArgList -join ' ')"
+	$cmd = Get-Command $Exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+	if (-not $cmd) { Stop-Failed "$Exe not found" }
+	$quoted = @($ArgList | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' '
+	$out = "$LogFile.out"; $err = "$LogFile.err"
+	$p = Start-Process -FilePath $cmd.Source -ArgumentList $quoted -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+	$null = $p.Handle # keeps ExitCode readable after the process ends
+	$frame = 0
+	while (-not $p.WaitForExit(100)) { Show-Status $frame; $frame++ }
+	$p.WaitForExit()
+	Get-Content $out, $err -ErrorAction SilentlyContinue | Add-Content $LogFile
+	Remove-Item $out, $err -ErrorAction SilentlyContinue
+	$Script:ExitCode = $p.ExitCode
+	if ($Script:ExitCode -ne 0 -and -not $AllowFail) { Stop-Failed "$Exe exited with code $($Script:ExitCode)" }
+}
+
+# ================================================================ install / update
+$Script:Title = if ($Update) { "stanler nvim setup: update" } else { "stanler nvim setup" }
+Set-Content $LogFile "stanler-nvim $(Get-Date -Format s)"
+if (-not $Fancy) { Write-Intro $Script:Title }
+$OldSetup = (Test-Path $ConfigDir) -and -not (Test-OwnClone)
+$Script:Total = 5 + [int]$OldSetup # set again once the plugins are chosen
+
+try {
+	# 1. Existing Neovim setup (anything in the config folder that isn't this repo)
+	if ($OldSetup) {
+		if (Get-Process nvim -ErrorAction SilentlyContinue) {
+			throw "Neovim is running. Close every nvim window and run the script again."
 		}
+		$Old = @($ConfigDir, $DataDir) | Where-Object { Test-Path $_ }
+		Show-Screen
+		Write-Host "$($G.Step)  " -ForegroundColor Yellow -NoNewline; Write-Host "Found an existing Neovim setup:" -ForegroundColor Yellow
+		$Old | ForEach-Object { Write-Note $_ }
+
+		$Choice = $env:NVIM_EXISTING
+		if ($Choice -notin "delete", "backup") {
+			if (-not (Test-Interactive)) { throw "No terminal to ask. Set `$env:NVIM_EXISTING = 'delete' or 'backup'." }
+			switch (Select-One "What should happen to it?" @("Back it up (renamed to <folder>.bak-$Stamp)", "Delete it permanently", "Quit, change nothing")) {
+				0 { $Choice = "backup" }
+				1 { $Choice = "delete" }
+				default { Write-Outro "Nothing changed."; return }
+			}
+		}
+
+		Start-Step $(if ($Choice -eq "delete") { "Deleting the old setup" } else { "Backing up the old setup" })
+		foreach ($dir in $Old) {
+			if ($Choice -eq "delete") {
+				Remove-Item -LiteralPath $dir -Recurse -Force
+			} else {
+				$target = Get-BackupPath $dir
+				Move-Item -LiteralPath $dir -Destination $target
+				Add-Note "Old setup backed up: $target"
+			}
+		}
+		Complete-Step
 	}
 
-	foreach ($dir in $Old) {
-		if ($Choice -eq "delete") {
-			Step "Deleting $dir"
-			Remove-Item -LiteralPath $dir -Recurse -Force
-		} else {
-			$target = Get-BackupPath $dir
-			Step "Backing up $dir -> $target"
-			Move-Item -LiteralPath $dir -Destination $target
-		}
+	# 2. git and mise (mise can't install these itself). winget fails when a package is already installed.
+	Start-Step "Installing git and mise"
+	foreach ($id in "Git.Git", "jdx.mise") {
+		Invoke-Native winget @("install", "--id", $id, "-e", "--silent", "--accept-source-agreements", "--accept-package-agreements") -AllowFail
 	}
-}
+	Refresh-Path
+	Complete-Step
 
-# 2. git and mise (mise can't install these itself)
-Step "Installing git and mise with winget"
-foreach ($id in "Git.Git", "jdx.mise") {
-	winget install --id $id -e --silent --accept-source-agreements --accept-package-agreements | Out-Null
-}
-Refresh-Path
-
-# 3. Config
-$Fresh = -not (Test-Path $ConfigDir)
-if ($Fresh) {
-	Step "Cloning config into $ConfigDir"
-	git clone -q $Repo $ConfigDir
-} else {
-	Step "Config already installed, pulling latest"
-	# lazy.nvim rewrites lazy-lock.json (e.g. without the plugins you turned off). The repo's copy wins:
-	# step 7 restores the pinned versions from it.
-	git -C $ConfigDir diff --quiet -- lazy-lock.json
-	if ($LASTEXITCODE -ne 0) {
-		Write-Note "Resetting local changes to lazy-lock.json (run :Lazy update after, and commit, to bump plugins)"
-		git -C $ConfigDir checkout -q -- lazy-lock.json
-	}
-	git -C $ConfigDir pull -q --ff-only
-	if ($LASTEXITCODE -ne 0) { throw "git pull failed: you have local changes in $ConfigDir. Commit or stash them (git -C `"$ConfigDir`" stash), then run again." }
-}
-
-# 4. Choose plugins
-$Groups = @(Get-PluginGroups)
-$Conf = Read-PluginConf
-$HadConf = Test-Path $ConfFile
-foreach ($g in $Groups) {
-	if ($HadConf) { if ($Conf.ContainsKey($g.Name)) { $g.State = $Conf[$g.Name] } }
-	elseif (-not $Fresh) { $g.State = "on" } # installed before plugin selection existed: everything is loaded
-}
-
-$Ask = @() # groups to offer in the checklist
-if (-not $HadConf -and $Fresh) { $Ask = $Groups }
-elseif ($Update) { $Ask = @($Groups | Where-Object { $_.State -ne "on" }) }
-foreach ($g in $Ask) { $g.Checked = $g.State -ne "off" } # new: checked, turned off before: unchecked
-
-if ($Ask.Count -gt 0) {
-	$title = if ($Update) { "Which plugins do you want to add?" } else { "Which plugins do you want?" }
-	if ($env:NVIM_PLUGINS) {
-		$want = $env:NVIM_PLUGINS -split '[,\s]+'
-		foreach ($g in $Ask) { $g.Checked = ($want -contains "all") -or ($want -contains $g.Name) }
-	} elseif (Test-Interactive) {
-		if (-not (Select-Many $title $Ask)) {
-			if ($Fresh) { Write-Note "Cancelled. Keeping every plugin; run with -Update later to change."; foreach ($g in $Ask) { $g.Checked = $true } }
-			else { Write-Outro "Nothing changed."; return }
-		}
+	# 3. Config
+	$Fresh = -not (Test-Path $ConfigDir)
+	if ($Fresh) {
+		Start-Step "Downloading the config"
+		Invoke-Native git @("clone", $Repo, $ConfigDir)
 	} else {
-		Write-Note "No terminal to ask: $(if ($Update) { 'adding new plugins' } else { 'installing every plugin' }). Set `$env:NVIM_PLUGINS to choose."
+		Start-Step "Updating the config"
+		# lazy.nvim rewrites lazy-lock.json; the repo's copy wins (the plugins step installs from it)
+		git -C $ConfigDir diff --quiet -- lazy-lock.json
+		if ($LASTEXITCODE -ne 0) {
+			Add-Note "Reset local changes to lazy-lock.json (to bump plugins: :Lazy update, then commit)"
+			Invoke-Native git @("-C", $ConfigDir, "checkout", "--", "lazy-lock.json")
+		}
+		Invoke-Native git @("-C", $ConfigDir, "pull", "--ff-only") -AllowFail
+		if ($Script:ExitCode -ne 0) { Stop-Failed "git pull failed. Commit or stash your changes in $ConfigDir (git -C `"$ConfigDir`" stash)" }
 	}
-	foreach ($g in $Ask) { $g.State = if ($g.Checked) { "on" } else { "off" } }
-} elseif ($Update) {
-	Step "Every plugin is already installed, nothing to add"
-}
-# Not asked: new groups stay off; say how to get them
-$New = @($Groups | Where-Object { $_.State -eq "new" })
-if ($New.Count -gt 0) {
-	Write-Note "New plugins available: $(@($New | ForEach-Object Label) -join ', '). Run with -Update to add them."
-	foreach ($g in $New) { $g.State = "off" }
-}
-Write-PluginConf $Groups
-function On($name) { @($Groups | Where-Object { $_.Name -eq $name -and $_.State -eq "on" }).Count -gt 0 }
+	Complete-Step
 
-# 5. Tools for the chosen plugins (global, so Neovim finds them from any folder)
-$Tools = @("neovim@0.12")
-if (On "telescope") { $Tools += "ripgrep@latest", "fd@latest" }                  # grep, file finder
-if (On "lsp") { $Tools += "node@lts", "java@temurin-25" }                        # pyright/ts_ls, jdtls
-if (On "image") { $Tools += "imagemagick@latest" }                               # non-PNG images
-if (On "latex") { $Tools += "github:tectonic-typesetting/tectonic@latest" }      # LaTeX compiler
-Step "Installing tools with mise: $(($Tools | ForEach-Object { ($_ -split '@')[0] -replace '^.*/', '' }) -join ', ')"
-mise use -g -y @Tools
-if (On "latex") {
-	Step "Installing SumatraPDF (LaTeX viewer) with winget"
-	winget install --id SumatraPDF.SumatraPDF -e --silent --accept-source-agreements --accept-package-agreements | Out-Null
+	# 4. Choose plugins: on a fresh install, when there's no plugins.conf yet, and with -Update
+	$Groups = @(Get-PluginGroups)
+	$Conf = Read-PluginConf
+	$HadConf = Test-Path $ConfFile
+	foreach ($g in $Groups) {
+		if ($HadConf) { if ($Conf.ContainsKey($g.Name)) { $g.State = $Conf[$g.Name] } }
+		elseif (-not $Fresh) { $g.State = "on" } # installed before plugin selection existed: everything is loaded
+	}
+
+	$Ask = @()
+	if (-not $HadConf -or $Update) { $Ask = $Groups }
+	foreach ($g in $Ask) { $g.Checked = $g.State -ne "off" } # on and new: checked, off: unchecked
+	if ($Ask.Count -gt 0) {
+		$apply = $true
+		if ($env:NVIM_PLUGINS) {
+			$want = $env:NVIM_PLUGINS -split '[,\s]+'
+			foreach ($g in $Ask) { $g.Checked = ($want -contains "all") -or ($want -contains $g.Name) }
+		} elseif (Test-Interactive) {
+			Show-Screen
+			if (-not (Select-Many "Which plugins do you want?" $Ask)) {
+				Add-Note "Plugin choice cancelled: kept as it was."
+				$apply = -not $HadConf # nothing chosen before: keep every plugin
+				foreach ($g in $Ask) { $g.Checked = $true }
+			}
+		} else {
+			Add-Note "No terminal to ask which plugins: $(if ($HadConf) { 'adding new ones' } else { 'installing every one' }). Set `$env:NVIM_PLUGINS to choose."
+		}
+		if ($apply) { foreach ($g in $Ask) { $g.State = if ($g.Checked) { "on" } else { "off" } } }
+	}
+	# Not asked: new groups stay off; say how to get them
+	$New = @($Groups | Where-Object { $_.State -eq "new" })
+	if ($New.Count -gt 0) {
+		Add-Note "New plugins available: $(@($New | ForEach-Object Label) -join ', '). Add them with: stanler-nvim --update"
+		foreach ($g in $New) { $g.State = "off" }
+	}
+	Write-PluginConf $Groups
+	function On($name) { @($Groups | Where-Object { $_.Name -eq $name -and $_.State -eq "on" }).Count -gt 0 }
+	$Script:Total = $Script:Done.Count + 3 + [int](On "latex") + [int](On "lsp")
+
+	# 5. Tools for the chosen plugins (global, so Neovim finds them from any folder)
+	$Tools = @("neovim@0.12")
+	if (On "telescope") { $Tools += "ripgrep@latest", "fd@latest" }                  # grep, file finder
+	if (On "lsp") { $Tools += "node@lts", "java@temurin-25" }                        # pyright/ts_ls, jdtls
+	if (On "image") { $Tools += "imagemagick@latest" }                               # non-PNG images
+	if (On "latex") { $Tools += "github:tectonic-typesetting/tectonic@latest" }      # LaTeX compiler
+	Start-Step "Installing $(($Tools | ForEach-Object { ($_ -split '@')[0] -replace '^.*/', '' }) -join ', ')"
+	Invoke-Native mise (@("use", "-g", "-y") + $Tools)
+	# mise shims on the user PATH, so Neovim started from anywhere sees node/java/etc.
+	$Shims = Join-Path $env:LOCALAPPDATA "mise\shims"
+	$UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
+	if (($UserPath -split ";") -notcontains $Shims) {
+		[Environment]::SetEnvironmentVariable("Path", "$Shims;$UserPath", "User")
+		Add-Note "Added mise shims to your PATH"
+	}
+	Refresh-Path
+	Complete-Step
+
+	if (On "latex") {
+		Start-Step "Installing SumatraPDF (PDF viewer for LaTeX)"
+		Invoke-Native winget @("install", "--id", "SumatraPDF.SumatraPDF", "-e", "--silent", "--accept-source-agreements", "--accept-package-agreements") -AllowFail
+		Complete-Step
+	}
+
+	# 6. Plugins (pinned by lazy-lock.json; clean removes the ones turned off) and language servers
+	Start-Step "Installing Neovim plugins"
+	Invoke-Native nvim @("--headless", "+Lazy! restore", "+Lazy! clean", "+qa")
+	Complete-Step
+	if (On "lsp") {
+		Start-Step "Installing language servers"
+		Invoke-Native nvim @("--headless", "+MasonInstall clangd pyright jdtls typescript-language-server texlab", "+qa")
+		Complete-Step
+	}
+
+	# 7. The stanler-nvim command
+	Start-Step "Adding the stanler-nvim command"
+	Install-Launcher
+	Complete-Step
+} finally {
+	if ($Fancy) { [Console]::CursorVisible = $true }
 }
 
-# 6. mise shims on the user PATH, so Neovim started from anywhere sees node/java/etc.
-$Shims = Join-Path $env:LOCALAPPDATA "mise\shims"
-$UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
-if (($UserPath -split ";") -notcontains $Shims) {
-	Step "Adding mise shims to user PATH"
-	[Environment]::SetEnvironmentVariable("Path", "$Shims;$UserPath", "User")
-}
-Refresh-Path
-
-# 7. Plugins (pinned by lazy-lock.json) and language servers
-Step "Installing Neovim plugins"
-nvim --headless "+Lazy! restore" +qa
-if (On "lsp") {
-	Step "Installing language servers"
-	nvim --headless "+MasonInstall clangd pyright jdtls typescript-language-server texlab" +qa
-}
-
-# 8. The stanler-nvim command, and a reminder about old backups
-Install-Launcher
 $backups = @(Get-Backups)
-if ($backups.Count -gt 0) { Write-Note "$($backups.Count) old backup(s) kept. Delete them with: stanler-nvim --clean" }
-
+if ($backups.Count -gt 0) { Add-Note "$($backups.Count) old backup(s) kept. Delete them with: stanler-nvim --clean" }
 if ((On "claude") -and -not (Get-Command claude -ErrorAction SilentlyContinue)) {
-	Write-Note "Claude Code needs the claude CLI: irm https://claude.ai/install.ps1 | iex"
+	Add-Note "Claude Code needs the claude CLI: irm https://claude.ai/install.ps1 | iex"
 }
-Write-Note "Update later: stanler-nvim --update (or edit $ConfFile)"
-Write-Note "Tip: use a Nerd Font in your terminal for icons, and WezTerm for image preview."
+Add-Note "Update or change plugins later: stanler-nvim --update"
+Add-Note "Tip: use a Nerd Font in your terminal for icons, and WezTerm for image preview."
+Show-Screen
+Write-Gap
+foreach ($n in $Script:Notes) { Write-Note $n }
 Write-Outro "Done. Open a new terminal and run: nvim"

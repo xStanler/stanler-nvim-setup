@@ -8,7 +8,7 @@
 --
 -- No plugins.conf (a plain git clone): everything is loaded.
 -- A group that isn't in plugins.conf yet (it came with a git pull) stays off until
--- you add it: run the installer with -update, or add "name = on" to plugins.conf.
+-- you add it: run stanler-nvim --update, or add "name = on" to plugins.conf.
 --
 -- Groups that are off stay in the spec with enabled = false, so lazy.nvim keeps them
 -- in lazy-lock.json and the tracked lockfile doesn't change with your selection.
@@ -107,7 +107,7 @@ function M.spec()
 				vim.schedule(function()
 					vim.notify(
 						"New plugins available: " .. table.concat(new, ", ")
-							.. ".\nRun the installer with -update to add them (or set them in plugins.conf).",
+							.. ".\nRun stanler-nvim --update to add them (or set them in plugins.conf).",
 						vim.log.levels.INFO
 					)
 				end)

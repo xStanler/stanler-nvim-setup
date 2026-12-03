@@ -196,7 +196,6 @@ find_backups() {
 install_launcher() {
 	local bin="$HOME/.local/bin" target="$CONFIG_DIR/install.sh"
 	if [[ "$(readlink "$bin/stanler-nvim" 2>/dev/null)" != "$target" ]]; then
-		step "Adding the stanler-nvim command ($bin/stanler-nvim)"
 		mkdir -p "$bin"
 		chmod +x "$target"
 		ln -sf "$target" "$bin/stanler-nvim"
@@ -204,7 +203,7 @@ install_launcher() {
 	case ":$PATH:" in
 		*":$bin:"*) ;;
 		*) if ! grep -qs '\.local/bin' "$rc"; then
-			step "Adding ~/.local/bin to PATH in $rc"
+			add_note "Added ~/.local/bin to PATH in $rc"
 			echo 'export PATH="$HOME/.local/bin:$PATH"' >>"$rc"
 		fi ;;
 	esac
@@ -318,17 +317,134 @@ if [[ -n "$CLEAN" ]]; then
 	exit 0
 fi
 
-intro "stanler nvim setup${UPDATE:+: update}"
+# ---------------------------------------------------------------- progress screen
+# Every step clears the screen and shows a progress bar, the steps done so far and the
+# current one with a spinner. Command output goes to $LOG; it's shown only if a step fails.
+LOG="${TMPDIR:-/tmp}"; LOG="${LOG%/}/stanler-nvim-install.log"
+FANCY=""
+if [[ -t 1 ]] && has_tty; then FANCY=1; fi
+RED=$'\033[31m'
+SPIN=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
+DONE=() NOTES=() CURRENT="" STEP_START=0 TOTAL=1
+TITLE="stanler nvim setup${UPDATE:+: update}"
+
+add_note() { NOTES+=("$*"); }
+
+show_screen() {
+	[[ -n "$FANCY" ]] || return 0
+	local n=${#DONE[@]} total=$TOTAL width=30 fill i on="" off="" d
+	if [[ -n "$CURRENT" ]] && ((n + 1 > total)); then total=$((n + 1)); fi
+	if ((n > total)); then total=$n; fi
+	if ((total < 1)); then total=1; fi
+	fill=$((width * n / total))
+	for ((i = 0; i < width; i++)); do
+		if ((i < fill)); then on+="█"; else off+="░"; fi
+	done
+	printf '\033[H\033[2J'
+	intro "$TITLE"
+	printf '%s│%s  %s%s%s%s%s  %d/%d%s\n' "$DIM" "$R" "$CYAN" "$on" "$DIM" "$off" "$R$DIM" "$n" "$total" "$R"
+	gap
+	for d in ${DONE[@]+"${DONE[@]}"}; do printf '%s✔%s  %s\n' "$GREEN" "$R" "$d"; done
+}
+
+# The current step's line: spinner, title, seconds so far (redrawn in place)
+status_line() {
+	[[ -n "$FANCY" && -n "$CURRENT" ]] || return 0
+	printf '\r\033[2K%s%s%s  %s  %s%ds%s' "$CYAN" "${SPIN[$(($1 % 10))]}" "$R" "$CURRENT" "$DIM" "$((SECONDS - STEP_START))" "$R"
+}
+
+start_step() {
+	CURRENT="$1"; STEP_START=$SECONDS
+	printf '\n==== %s\n' "$1" >>"$LOG"
+	if [[ -n "$FANCY" ]]; then printf '\033[?25l'; show_screen; status_line 0; else step "$1"; fi
+}
+end_step() {
+	DONE+=("$CURRENT"); CURRENT=""
+	if [[ -n "$FANCY" ]]; then printf '\n'; fi
+}
+
+fail_step() {
+	if [[ -n "$FANCY" ]]; then printf '\r\033[2K'; cursor_on; fi
+	printf '%s✘%s  %s failed\n' "$RED" "$R" "$CURRENT"
+	gap
+	tail -n 15 "$LOG" | while IFS= read -r line; do note "$line"; done
+	gap
+	printf '%s└%s  %s%sFull log: %s%s\n\n' "$DIM" "$R" "$RED" "${1:+$1. }" "$LOG" "$R"
+	exit 1
+}
+
+# run cmd args...: run a command (or function) with its output in the log, spinner meanwhile
+run() {
+	printf '> %s\n' "$*" >>"$LOG"
+	"$@" >>"$LOG" 2>&1 </dev/null &
+	local pid=$! i=0 rc=0
+	while kill -0 "$pid" 2>/dev/null; do
+		status_line "$i"; i=$((i + 1)); sleep 0.1
+	done
+	wait "$pid" || rc=$?
+	return "$rc"
+}
+
+# Ask for the sudo password before a step, so it isn't hidden behind the spinner
+need_sudo() {
+	command -v sudo >/dev/null || return 0
+	sudo -n true 2>/dev/null && return 0
+	show_screen
+	gap; printf '%s●%s  %s\n' "$YELLOW" "$R" "Your password is needed to install system packages (sudo)"
+	cursor_on
+	sudo -v
+}
+
+# Package manager for git & co. and the LaTeX PDF viewer
+PKG=""
+if [[ "$(uname)" == "Darwin" ]]; then PKG=brew
+elif command -v apt-get >/dev/null; then PKG=apt
+elif command -v dnf >/dev/null; then PKG=dnf
+elif command -v pacman >/dev/null; then PKG=pacman
+fi
+
+install_system_packages() {
+	case "$PKG" in
+		brew) brew install git mise ;;
+		apt) sudo apt-get update && sudo apt-get install -y git curl unzip tar gzip ;;
+		dnf) sudo dnf install -y git curl unzip tar gzip ;;
+		pacman) sudo pacman -S --needed --noconfirm git curl unzip tar gzip ;;
+	esac
+}
+install_mise() { curl -fsSL https://mise.run | sh; }
+
+install_pdf_viewer() {
+	case "$PKG" in
+		brew)
+			brew install --cask skim # LaTeX viewer with sync
+			# Skim: Cmd+Shift+click in the PDF jumps to that line in Neovim. Uses mise's
+			# shim path because Skim started from Finder doesn't see the shell's PATH.
+			defaults write -app Skim SKTeXEditorPreset -string "Custom"
+			defaults write -app Skim SKTeXEditorCommand -string "$HOME/.local/share/mise/shims/nvim"
+			defaults write -app Skim SKTeXEditorArguments -string "--headless -c \"VimtexInverseSearch %line '%file'\"" ;;
+		apt) sudo apt-get install -y zathura zathura-pdf-poppler ;;
+		dnf) sudo dnf install -y zathura zathura-pdf-mupdf ;;
+		pacman) sudo pacman -S --needed --noconfirm zathura zathura-pdf-mupdf ;;
+	esac
+}
+
+# ================================================================ install / update
+printf 'stanler-nvim %s\n' "$(date)" >"$LOG"
+[[ -n "$FANCY" ]] || intro "$TITLE"
+old_setup=""
+if [[ -d "$CONFIG_DIR" ]] && ! is_own_clone; then old_setup=1; fi
+TOTAL=$((5 + ${old_setup:-0})) # set again once the plugins are chosen
 
 # 1. Existing Neovim setup (anything in the config folder that isn't this repo)
-if [[ -d "$CONFIG_DIR" ]] && ! is_own_clone; then
+if [[ -n "$old_setup" ]]; then
 	if pgrep -x nvim >/dev/null 2>&1; then
 		outro "Neovim is running. Close every nvim window and run the script again."; exit 1
 	fi
 	old=()
 	for dir in "$CONFIG_DIR" "${DATA_DIRS[@]}"; do
-		[[ -e "$dir" ]] && old+=("$dir")
+		if [[ -e "$dir" ]]; then old+=("$dir"); fi
 	done
+	show_screen
 	gap; printf '%s●  Found an existing Neovim setup:%s\n' "$YELLOW" "$R"
 	for dir in "${old[@]}"; do note "$dir"; done
 
@@ -343,167 +459,160 @@ if [[ -d "$CONFIG_DIR" ]] && ! is_own_clone; then
 		esac
 	fi
 
+	if [[ "$choice" == delete ]]; then start_step "Deleting the old setup"; else start_step "Backing up the old setup"; fi
 	for dir in "${old[@]}"; do
 		if [[ "$choice" == delete ]]; then
-			step "Deleting $dir"
 			rm -rf "$dir"
 		else
 			target="$(backup_path "$dir")"
-			step "Backing up $dir -> $target"
 			mv "$dir" "$target"
+			add_note "Old setup backed up: $target"
 		fi
 	done
+	end_step
 fi
 
 # 2. Things mise can't install: git and archive tools
-step "Installing system packages"
-if [[ "$(uname)" == "Darwin" ]]; then
-	command -v brew >/dev/null || { outro "Install Homebrew first: https://brew.sh"; exit 1; }
-	brew install git mise
-elif command -v apt-get >/dev/null; then
-	sudo apt-get update && sudo apt-get install -y git curl unzip tar gzip
-elif command -v dnf >/dev/null; then
-	sudo dnf install -y git curl unzip tar gzip
-elif command -v pacman >/dev/null; then
-	sudo pacman -S --needed --noconfirm git curl unzip tar gzip
-else
-	note "Unknown package manager: install git, curl, unzip, tar and gzip yourself."
+if [[ "$PKG" == brew ]] && ! command -v brew >/dev/null; then
+	outro "Install Homebrew first: https://brew.sh"; exit 1
 fi
-
+if [[ -z "$PKG" ]]; then add_note "Unknown package manager: install git, curl, unzip, tar and gzip yourself."; fi
+if [[ "$PKG" == apt || "$PKG" == dnf || "$PKG" == pacman ]]; then need_sudo; fi
+start_step "Installing git and mise"
+run install_system_packages || fail_step
 if ! command -v mise >/dev/null; then
-	step "Installing mise"
-	curl -fsSL https://mise.run | sh
+	run install_mise || fail_step
 	export PATH="$HOME/.local/bin:$PATH"
 fi
+end_step
 
 # 3. Config
 fresh=""
 if [[ ! -d "$CONFIG_DIR" ]]; then
 	fresh=1
-	step "Cloning config into $CONFIG_DIR"
-	git clone -q "$REPO" "$CONFIG_DIR"
+	start_step "Downloading the config"
+	run git clone "$REPO" "$CONFIG_DIR" || fail_step
 else
-	step "Config already installed, pulling latest"
-	# lazy.nvim rewrites lazy-lock.json (e.g. without the plugins you turned off). The repo's copy wins:
-	# step 7 restores the pinned versions from it.
+	start_step "Updating the config"
+	# lazy.nvim rewrites lazy-lock.json; the repo's copy wins (the plugins step installs from it)
 	if ! git -C "$CONFIG_DIR" diff --quiet -- lazy-lock.json; then
-		note "Resetting local changes to lazy-lock.json (run :Lazy update after, and commit, to bump plugins)"
-		git -C "$CONFIG_DIR" checkout -q -- lazy-lock.json
+		add_note "Reset local changes to lazy-lock.json (to bump plugins: :Lazy update, then commit)"
+		run git -C "$CONFIG_DIR" checkout -- lazy-lock.json || fail_step
 	fi
-	git -C "$CONFIG_DIR" pull -q --ff-only || {
-		outro "git pull failed: you have local changes in $CONFIG_DIR. Commit or stash them (git -C \"$CONFIG_DIR\" stash), then run again."
-		exit 1
-	}
+	run git -C "$CONFIG_DIR" pull --ff-only ||
+		fail_step "git pull failed. Commit or stash your changes in $CONFIG_DIR (git -C \"$CONFIG_DIR\" stash)"
 fi
+end_step
 
-# 4. Choose plugins
+# 4. Choose plugins: on a fresh install, when there's no plugins.conf yet, and with --update
 load_groups
-had_conf=""; [[ -f "$CONF_FILE" ]] && had_conf=1
+had_conf=""; if [[ -f "$CONF_FILE" ]]; then had_conf=1; fi
 for i in "${!NAMES[@]}"; do
 	if [[ -n "$had_conf" ]]; then
-		s="$(conf_state "${NAMES[i]}")"; [[ -n "$s" ]] && STATES[i]="$s"
+		s="$(conf_state "${NAMES[i]}")"
+		if [[ -n "$s" ]]; then STATES[i]="$s"; fi
 	elif [[ -z "$fresh" ]]; then
 		STATES[i]=on # installed before plugin selection existed: everything is loaded
 	fi
 done
 
-ASK=() # groups to offer in the checklist
-for i in "${!NAMES[@]}"; do
-	if [[ -z "$had_conf" && -n "$fresh" ]] || [[ -n "$UPDATE" && "${STATES[i]}" != on ]]; then
+ASK=()
+if [[ -z "$had_conf" || -n "$UPDATE" ]]; then
+	for i in "${!NAMES[@]}"; do
 		ASK+=("$i")
-		[[ "${STATES[i]}" == off ]] && CHECKED[i]=0 || CHECKED[i]=1 # new: checked, turned off before: unchecked
-	fi
-done
-
+		if [[ "${STATES[i]}" == off ]]; then CHECKED[i]=0; else CHECKED[i]=1; fi # on and new: checked
+	done
+fi
 if ((${#ASK[@]} > 0)); then
-	title="Which plugins do you want?"; [[ -n "$UPDATE" ]] && title="Which plugins do you want to add?"
+	apply=1
 	if [[ -n "${NVIM_PLUGINS:-}" ]]; then
 		for i in "${ASK[@]}"; do
 			CHECKED[i]=0
-			[[ ",${NVIM_PLUGINS// /,}," == *",all,"* || ",${NVIM_PLUGINS// /,}," == *",${NAMES[i]},"* ]] && CHECKED[i]=1
+			if [[ ",${NVIM_PLUGINS// /,}," == *",all,"* || ",${NVIM_PLUGINS// /,}," == *",${NAMES[i]},"* ]]; then CHECKED[i]=1; fi
 		done
 	elif has_tty; then
-		if ! select_many "$title"; then
-			if [[ -n "$fresh" ]]; then
-				note "Cancelled. Keeping every plugin; run with --update later to change."
-				for i in "${ASK[@]}"; do CHECKED[i]=1; done
-			else
-				outro "Nothing changed."; exit 0
-			fi
+		show_screen
+		if ! select_many "Which plugins do you want?"; then
+			add_note "Plugin choice cancelled: kept as it was."
+			if [[ -n "$had_conf" ]]; then apply=""; fi
+			for i in "${ASK[@]}"; do CHECKED[i]=1; done # nothing chosen before: keep every plugin
 		fi
 	else
-		note "No terminal to ask: $([[ -n "$UPDATE" ]] && echo "adding new plugins" || echo "installing every plugin"). Set NVIM_PLUGINS to choose."
+		add_note "No terminal to ask which plugins: $([[ -n "$had_conf" ]] && echo "adding new ones" || echo "installing every one"). Set NVIM_PLUGINS to choose."
 	fi
-	for i in "${ASK[@]}"; do [[ ${CHECKED[i]} == 1 ]] && STATES[i]=on || STATES[i]=off; done
-elif [[ -n "$UPDATE" ]]; then
-	step "Every plugin is already installed, nothing to add"
+	if [[ -n "$apply" ]]; then
+		for i in "${ASK[@]}"; do
+			if [[ ${CHECKED[i]} == 1 ]]; then STATES[i]=on; else STATES[i]=off; fi
+		done
+	fi
 fi
 # Not asked: new groups stay off; say how to get them
 new=""
 for i in "${!NAMES[@]}"; do
-	[[ "${STATES[i]}" == new ]] && { new+="${new:+, }${LABELS[i]}"; STATES[i]=off; }
+	if [[ "${STATES[i]}" == new ]]; then new+="${new:+, }${LABELS[i]}"; STATES[i]=off; fi
 done
-[[ -n "$new" ]] && note "New plugins available: $new. Run with --update to add them."
+if [[ -n "$new" ]]; then add_note "New plugins available: $new. Add them with: stanler-nvim --update"; fi
 write_conf
+TOTAL=$((${#DONE[@]} + 3))
+if is_on latex; then TOTAL=$((TOTAL + 1)); fi
+if is_on lsp; then TOTAL=$((TOTAL + 1)); fi
 
 # 5. Tools for the chosen plugins (global, so Neovim finds them from any folder)
 TOOLS=(neovim@0.12)
-is_on telescope && TOOLS+=(ripgrep@latest fd@latest)                     # grep, file finder
-is_on lsp && TOOLS+=(node@lts java@temurin-25)                           # pyright/ts_ls, jdtls
-is_on image && TOOLS+=(imagemagick@latest)                               # non-PNG images
-is_on latex && TOOLS+=(github:tectonic-typesetting/tectonic@latest)      # LaTeX compiler
+if is_on telescope; then TOOLS+=(ripgrep@latest fd@latest); fi                 # grep, file finder
+if is_on lsp; then TOOLS+=(node@lts java@temurin-25); fi                       # pyright/ts_ls, jdtls
+if is_on image; then TOOLS+=(imagemagick@latest); fi                           # non-PNG images
+if is_on latex; then TOOLS+=(github:tectonic-typesetting/tectonic@latest); fi  # LaTeX compiler
 names=""; for t in "${TOOLS[@]}"; do t="${t%%@*}"; names+="${names:+, }${t##*/}"; done
-step "Installing tools with mise: $names"
-mise use -g -y "${TOOLS[@]}"
+start_step "Installing $names"
+run mise use -g -y "${TOOLS[@]}" || fail_step
+export PATH="$HOME/.local/share/mise/shims:$PATH" # for the rest of this script
+end_step
 
 if is_on latex; then
-	step "Installing a PDF viewer for LaTeX"
-	if [[ "$(uname)" == "Darwin" ]]; then
-		brew install --cask skim # LaTeX viewer with sync
-		# Skim: Cmd+Shift+click in the PDF jumps to that line in Neovim. Uses mise's
-		# shim path because Skim started from Finder doesn't see the shell's PATH.
-		defaults write -app Skim SKTeXEditorPreset -string "Custom"
-		defaults write -app Skim SKTeXEditorCommand -string "$HOME/.local/share/mise/shims/nvim"
-		defaults write -app Skim SKTeXEditorArguments -string "--headless -c \"VimtexInverseSearch %line '%file'\""
-	elif command -v apt-get >/dev/null; then
-		sudo apt-get install -y zathura zathura-pdf-poppler
-	elif command -v dnf >/dev/null; then
-		sudo dnf install -y zathura zathura-pdf-mupdf
-	elif command -v pacman >/dev/null; then
-		sudo pacman -S --needed --noconfirm zathura zathura-pdf-mupdf
+	if [[ -z "$PKG" ]]; then
+		add_note "Install zathura (or another PDF viewer) yourself."
 	else
-		note "Install zathura (or another PDF viewer) yourself."
+		if [[ "$PKG" != brew ]]; then need_sudo; fi
+		start_step "Installing a PDF viewer for LaTeX"
+		run install_pdf_viewer || fail_step
+		end_step
 	fi
 fi
 
-# 6. Activate mise in the shell so nvim sees node/java/etc.
+# 6. Plugins (pinned by lazy-lock.json; clean removes the ones turned off) and language servers
+start_step "Installing Neovim plugins"
+run nvim --headless "+Lazy! restore" "+Lazy! clean" +qa || fail_step
+end_step
+if is_on lsp; then
+	start_step "Installing language servers"
+	run nvim --headless "+MasonInstall clangd pyright jdtls typescript-language-server texlab" +qa || fail_step
+	end_step
+fi
+
+# 7. mise in the shell (so nvim sees node/java/etc.) and the stanler-nvim command
+start_step "Adding the stanler-nvim command"
 user_shell="$(basename "${SHELL:-bash}")"
 case "$user_shell" in
 	zsh) rc="$HOME/.zshrc" ;;
 	*) user_shell=bash; rc="$HOME/.bashrc" ;;
 esac
 if ! grep -q "mise activate" "$rc" 2>/dev/null; then
-	step "Adding mise activation to $rc"
 	echo "eval \"\$(mise activate $user_shell)\"" >>"$rc"
+	add_note "Added mise activation to $rc"
 fi
-export PATH="$HOME/.local/share/mise/shims:$PATH" # for the rest of this script
-
-# 7. Plugins (pinned by lazy-lock.json) and language servers
-step "Installing Neovim plugins"
-nvim --headless "+Lazy! restore" +qa
-if is_on lsp; then
-	step "Installing language servers"
-	nvim --headless "+MasonInstall clangd pyright jdtls typescript-language-server texlab" +qa
-fi
-
-# 8. The stanler-nvim command, and a reminder about old backups
 install_launcher
-find_backups
-if ((${#BACKUPS[@]} > 0)); then note "${#BACKUPS[@]} old backup(s) kept. Delete them with: stanler-nvim --clean"; fi
+end_step
+cursor_on
 
+find_backups
+if ((${#BACKUPS[@]} > 0)); then add_note "${#BACKUPS[@]} old backup(s) kept. Delete them with: stanler-nvim --clean"; fi
 if is_on claude && ! command -v claude >/dev/null; then
-	note "Claude Code needs the claude CLI: curl -fsSL https://claude.ai/install.sh | bash"
+	add_note "Claude Code needs the claude CLI: curl -fsSL https://claude.ai/install.sh | bash"
 fi
-note "Update later: stanler-nvim --update (or edit $CONF_FILE)"
-note "Tip: use a Nerd Font in your terminal for icons, and kitty/WezTerm/Ghostty for image preview."
+add_note "Update or change plugins later: stanler-nvim --update"
+add_note "Tip: use a Nerd Font in your terminal for icons, and kitty/WezTerm/Ghostty for image preview."
+show_screen
+gap
+for n in ${NOTES[@]+"${NOTES[@]}"}; do note "$n"; done
 outro "Done. Open a new terminal and run: nvim"

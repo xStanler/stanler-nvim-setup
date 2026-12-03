@@ -45,8 +45,9 @@ The installer asks which plugins you want. Everything is checked; uncheck what y
 Your choice is saved in `plugins.conf` in the config folder (git ignores it). Tools are installed only for the plugins
 you pick: no Node/Java/language servers without *Language servers*, no tectonic or PDF viewer without *LaTeX*.
 
-**Add plugins later**, ones you left out or new ones from a later version, with `--update`. It pulls the latest
-config and asks only about the plugins you don't have yet (new ones checked, ones you turned down unchecked):
+**Change plugins later**, add or remove, with `--update`. It pulls the latest config and shows the same checklist
+with your current choice (plugins you have and new ones checked, ones you turned off unchecked). Unchecked plugins
+are removed:
 
 ```sh
 stanler-nvim --update
@@ -154,10 +155,15 @@ The installer adds a `stanler-nvim` command (in `~/.local/bin` on every OS) that
 | Command | What it does |
 |---|---|
 | `stanler-nvim` | Pull the latest config, then sync plugins, language servers and tools |
-| `stanler-nvim --update` | The same, and offer plugins you don't have yet |
+| `stanler-nvim --update` | The same, and show the plugin checklist to add or remove plugins |
 | `stanler-nvim --clean` | Delete old backups (`<folder>.bak-<date>`). Lists them with their size; pick which ones |
 | `stanler-nvim --uninstall` | Remove the setup. Asks what: config, plugins/language servers/history, the command and Neovim (checked), plugin tools and old backups (unchecked, other programs may use Node or Java), then asks to confirm |
 | `stanler-nvim --help` | List the options |
+
+While it runs, the screen shows only a progress bar, the finished steps and the current one with a spinner.
+The output of the tools it runs (winget, brew, apt, git, mise, Neovim) goes to a log file: `%TEMP%\stanler-nvim-install.log`
+on Windows, `$TMPDIR/stanler-nvim-install.log` (or `/tmp/…`) on macOS/Linux. If a step fails, it shows the last lines of
+the log and where to find it.
 
 Updating resets local changes to `lazy-lock.json` first: lazy.nvim rewrites it (for example without the plugins
 you turned off), and the repo's copy is what gets installed. To bump plugin versions, use `:Lazy update` and commit.
@@ -415,7 +421,7 @@ specs, with this as its first line:
 -- Plugin: <Name> | <short description shown in the installer>
 ```
 
-Commit it with the updated `lazy-lock.json`. Other machines get it after `git pull` + installer `-update`.
+Commit it with the updated `lazy-lock.json`. Other machines get it with `stanler-nvim --update`.
 A file without that first line isn't optional: it loads everywhere. If the plugin needs an external tool,
 add it next to the others in step 5 of `install.ps1` and `install.sh`.
 
