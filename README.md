@@ -29,6 +29,7 @@ On macOS, install [Homebrew](https://brew.sh) first. On Linux the script uses `a
 
 | Step | Windows | macOS | Linux |
 |---|---|---|---|
+| Existing setup | asks: delete or back up ([below](#already-have-a-neovim-setup)) | same | same |
 | System packages | winget: git, mise, SumatraPDF | brew: git, mise, Skim | git, curl, unzip, zathura (+ mise via mise.run) |
 | Clone config to | `%LOCALAPPDATA%\nvim` | `~/.config/nvim` | `~/.config/nvim` |
 | Tools via mise (global) | Neovim 0.12, Node LTS, Java 25, ripgrep, fd, ImageMagick, tectonic | same | same |
@@ -36,10 +37,51 @@ On macOS, install [Homebrew](https://brew.sh) first. On Linux the script uses `a
 | Plugins | `:Lazy restore` (versions from `lazy-lock.json`) | same | same |
 | Language servers | clangd, pyright, jdtls, ts_ls, texlab | same | same |
 
-Running it again is safe. It updates the config with `git pull` and skips anything already installed.
-If the config folder already exists and is **not** a git clone, the script stops instead of overwriting it.
-
 When it finishes, **open a new terminal** (so PATH is reloaded) and run `nvim`.
+
+### Already have a Neovim setup?
+
+Before installing anything, the script checks for a different Neovim setup on the machine. If it finds one,
+it lists the folders and asks what to do with them:
+
+```
+Found an existing Neovim setup:
+  C:\Users\you\AppData\Local\nvim
+  C:\Users\you\AppData\Local\nvim-data
+
+  [D] Delete it permanently
+  [B] Back it up (renamed to <folder>.bak-2026-12-03)
+  [Q] Quit, change nothing
+Choose d / b / q:
+```
+
+| Choice | Result |
+|---|---|
+| **D**: delete | Old config, plugins, language servers, history and cache are removed for good |
+| **B**: back up | Each folder is renamed to `<folder>.bak-<date>`. To go back, delete the new folder and rename the backup |
+| **Q**: quit | Nothing is changed |
+
+Folders it checks:
+
+| | Windows | macOS / Linux |
+|---|---|---|
+| Config | `%LOCALAPPDATA%\nvim` | `~/.config/nvim` |
+| Plugins, Mason, history | `%LOCALAPPDATA%\nvim-data` | `~/.local/share/nvim`, `~/.local/state/nvim` |
+| Cache | (inside `nvim-data`) | `~/.cache/nvim` |
+
+Notes:
+- **Close Neovim first.** The script stops if `nvim` is running, because open files can't be moved or deleted.
+- If the config folder is already a clone of **this** repo, it doesn't ask. It just updates with `git pull`,
+  so running the script again is safe.
+- A second backup on the same day gets the time added (`.bak-2026-12-03-150054`), so backups never overwrite each other.
+- To skip the question (e.g. in automation), set the answer beforehand:
+  ```powershell
+  $env:NVIM_EXISTING = "delete"   # or "backup"
+  irm https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.ps1 | iex
+  ```
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.sh | NVIM_EXISTING=delete bash
+  ```
 
 ### Recommended extras (not installed by the script)
 
