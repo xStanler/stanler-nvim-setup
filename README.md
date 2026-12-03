@@ -202,6 +202,24 @@ Inside Telescope: `<C-n>`/`<C-p>` move, `<CR>` open, `<C-x>` split, `<C-v>` vert
 
 `<leader>t` waits about a second, in case you're typing `<leader>tr`/`<leader>td`. `<leader>tr` opens instantly.
 
+### Claude Code
+
+[claudecode.nvim](https://github.com/coder/claudecode.nvim) runs Claude Code in a panel on the right and connects
+it to Neovim: Claude sees your selection and open files, and its edits open as diffs you accept or reject.
+Needs the `claude` CLI on PATH ([install](https://docs.claude.com/en/docs/claude-code/setup)).
+
+| Keys | Mode | Action |
+|---|---|---|
+| `<leader>ac` | normal | open / close the Claude panel |
+| `<C-q>` | inside the panel | close the panel (no need to leave terminal mode) |
+| `<leader>af` | normal | focus Claude |
+| `<leader>ar` / `<leader>aC` | normal | resume an old session / continue the last one |
+| `<leader>ab` | normal | add the current file to Claude's context |
+| `<leader>as` | visual | send the selection to Claude |
+| `<leader>aa` / `<leader>ad` | normal | accept / reject Claude's diff |
+
+Panel side and width: `split_side` and `split_width_percentage` in `lua/stanler/plugins/claude.lua`.
+
 ### Code (LSP)
 
 | Keys | Mode | Action |
