@@ -15,14 +15,15 @@ map("n", "<C-d>", "<C-d>zz")
 map("n", "<C-u>", "<C-u>zz")
 map("n", "n", "nzzv")
 map("c", "W", "w")
-map("n", "<C-n>", ":NvimTreeToggle<CR>", { silent = true })
-map("n", "<leader>e", ":NvimTreeFindFile<CR>", { silent = true })
 map("n", "q", "<c-v>")
 
 -- Tabs: 7 columns wide (one less than Neovim's default of 8)
 vim.opt.tabstop = 7
 vim.opt.shiftwidth = 7
 vim.opt.softtabstop = 7
+
+vim.opt.updatetime = 300
+vim.opt.signcolumn = "yes" -- room for git and LSP signs, so text doesn't shift
 
 -- Terminal: <leader>t / <leader>tr = right side, <leader>td = bottom
 -- (plain <leader>t waits 'timeoutlen' for a possible r/d before opening)

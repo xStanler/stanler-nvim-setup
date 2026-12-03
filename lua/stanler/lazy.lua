@@ -12,8 +12,9 @@ if not vim.uv.fs_stat(lazypath) then
 end
 vim.opt.rtp:prepend(lazypath)
 
--- Every file in lua/stanler/plugins/ is a list of plugins
-require("lazy").setup({ { import = "stanler.plugins" } }, {
+-- Every file in lua/stanler/plugins/ is a list of plugins; plugins.conf picks
+-- which optional ones load (see lua/stanler/selection.lua)
+require("lazy").setup(require("stanler.selection").spec(), {
 	change_detection = { enabled = false },
 	rocks = { enabled = false },
 	install = { colorscheme = { "onedark" } },
