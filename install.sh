@@ -87,6 +87,11 @@ if [[ "$(uname)" == "Darwin" ]]; then
 	command -v brew >/dev/null || { echo "Install Homebrew first: https://brew.sh"; exit 1; }
 	brew install git mise
 	brew install --cask skim # LaTeX viewer with sync
+	# Skim: Cmd+Shift+click in the PDF jumps to that line in Neovim. Uses mise's
+	# shim path because Skim started from Finder doesn't see the shell's PATH.
+	defaults write -app Skim SKTeXEditorPreset -string "Custom"
+	defaults write -app Skim SKTeXEditorCommand -string "$HOME/.local/share/mise/shims/nvim"
+	defaults write -app Skim SKTeXEditorArguments -string "--headless -c \"VimtexInverseSearch %line '%file'\""
 elif command -v apt-get >/dev/null; then
 	sudo apt-get update && sudo apt-get install -y git curl unzip tar gzip zathura zathura-pdf-poppler
 elif command -v dnf >/dev/null; then

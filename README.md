@@ -131,6 +131,21 @@ Open a `.tex` file and press `\ll`. It compiles, and SumatraPDF / Skim / zathura
 - Without it: **tectonic** rebuilds on every save. It downloads missing packages by itself.
 
 The viewer reloads the PDF after every build, so you see the result live.
+Put Neovim and the PDF side by side. The first build of a document can take a minute while tectonic downloads packages.
+
+**Jumping between source and PDF** (needs a build first):
+
+| Direction | How |
+|---|---|
+| Neovim → PDF | `\lv` scrolls the PDF to the cursor's line and highlights it |
+| PDF → Neovim | **SumatraPDF**: double-click · **zathura**: Ctrl+click · **Skim**: Cmd+Shift+click. The cursor jumps to that line of the `.tex` file |
+
+Setup per viewer:
+- SumatraPDF and zathura are configured automatically when vimtex opens them.
+- Skim is configured by `install.sh`. If it doesn't work, set it by hand: Skim → Settings → Sync → Preset **Custom**,
+  Command `~/.local/share/mise/shims/nvim`, Arguments `--headless -c "VimtexInverseSearch %line '%file'"`.
+
+After jumping back, the terminal may stay behind the PDF window. Click it (or Alt+Tab) to continue typing.
 
 ### Image preview
 
@@ -251,6 +266,7 @@ Changed lines are marked in the left column: added, changed, deleted.
 |---|---|
 | `\ll` | start / stop compiling |
 | `\lv` | show cursor position in the PDF |
+| double-click in SumatraPDF | jump to that line in Neovim (zathura: Ctrl+click, Skim: Cmd+Shift+click) |
 | `\le` | show errors |
 | `\lc` | clean auxiliary files |
 | `\lt` | table of contents |
