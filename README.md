@@ -3,7 +3,9 @@
 My Neovim setup. It installs itself, with the same result on **Windows, macOS and Linux**:
 one command on a fresh machine, then open `nvim`.
 
-- **Plugins**: [lazy.nvim](https://github.com/folke/lazy.nvim), pinned to exact versions by `lazy-lock.json`
+- **Plugins**: [lazy.nvim](https://github.com/folke/lazy.nvim), pinned to exact versions by `lazy-lock.json`.
+  The installer lets you [pick which ones you want](#choosing-plugins)
+- **Claude Code** in a side panel, connected to the editor ([keys](#claude-code))
 - **Language servers**: [Mason](https://github.com/mason-org/mason.nvim) + Neovim's built-in LSP. C/C++, Python, Java, JS/TS, LaTeX
 - **Tools** (Neovim, Node, Java, ripgrep…): [mise](https://mise.jdx.dev)
 
@@ -59,8 +61,26 @@ To **remove** a plugin, set it to `off` in `plugins.conf`, restart Neovim and ru
 Without asking (automation): `NVIM_PLUGINS=all` or a list such as `NVIM_PLUGINS=lsp,telescope,claude`.
 
 A plugin added to the repo later stays off on your machines until you add it, and Neovim tells you on start
-that it's available. Each optional plugin is one file in `lua/stanler/plugins/` whose first line is
-`-- Plugin: <Name> | <description>`; files without that line (`core.lua`: colorscheme, icons) always load.
+that it's available.
+
+| Plugin (`plugins.conf` name) | What it is | Installs too |
+|---|---|---|
+| Autopairs (`autopairs`) | closes brackets and quotes | |
+| Claude Code (`claude`) | [Claude Code](#claude-code) in a side panel | needs the `claude` CLI ([install](https://docs.claude.com/en/docs/claude-code/setup)) |
+| Comment (`comment`) | `gcc` / `gc` to comment | |
+| Start screen (`dashboard`) | dashboard with recent files and projects | |
+| Git signs (`gitsigns`) | changed lines in the sign column, hunk actions | |
+| Image preview (`image`) | images and PDFs inside Neovim | ImageMagick |
+| LaTeX (`latex`) | vimtex, live PDF preview | tectonic, SumatraPDF / Skim / zathura |
+| Language servers (`lsp`) | LSP + autocomplete | Node, Java 25, clangd, pyright, jdtls, ts_ls, texlab |
+| Smear cursor (`smear-cursor`) | cursor animation | |
+| Statusline (`statusline`) | vim-airline | |
+| Telescope (`telescope`) | fuzzy find files, grep | ripgrep, fd |
+| File tree (`tree`) | nvim-tree | |
+| Undo glow (`undo-glow`) | highlights what undo/paste/yank changed | |
+| VimBeGood (`vim-be-good`) | Vim motions game | |
+
+Always installed: the onedark and rose-pine colorschemes and icons (`core.lua`).
 
 ### What the script does
 
@@ -198,6 +218,7 @@ render inline. Works in WezTerm / kitty / Ghostty. Run `:checkhealth snacks` if 
 ## Shortcuts
 
 `<leader>` is **Space**. `<C-x>` means Ctrl+x, `<S-x>` means Shift+x.
+Keys for an optional plugin only exist if you installed it.
 
 ### General
 
@@ -352,16 +373,27 @@ lua/stanler/
   mise.lua                     puts mise tools on Neovim's PATH (works even with a stale terminal PATH)
   remap.lua                    keymaps, tab width, terminal
   lazy.lua                     lazy.nvim bootstrap (clones itself)
+  selection.lua                loads the plugins switched on in plugins.conf
   plugins/
-    ui.lua                     colorscheme, statusline, icons, dashboard, file tree
-    editor.lua                 telescope, autopairs, comments, image preview
+    core.lua                   colorschemes, icons (always loaded)
+    claude.lua                 Claude Code panel
     lsp.lua                    Mason, language servers, LSP keys, completion
     latex.lua                  vimtex + PDF viewer per OS
-    visual.lua                 undo-glow, smear-cursor, gitsigns
+    telescope.lua, tree.lua, dashboard.lua, statusline.lua, gitsigns.lua, ...
+                               one file per optional plugin
+plugins.conf                   your plugin choice (written by the installer, not in git)
 ```
 
-Every file in `lua/stanler/plugins/` returns a list of plugins. To add a plugin, add it to one
-of them (or create a new file) and restart Neovim. lazy.nvim installs it on startup.
+**Adding a plugin to the setup:** create `lua/stanler/plugins/<name>.lua` that returns a list of lazy.nvim
+specs, with this as its first line:
+
+```lua
+-- Plugin: <Name> | <short description shown in the installer>
+```
+
+Commit it with the updated `lazy-lock.json`. Other machines get it after `git pull` + installer `-update`.
+A file without that first line isn't optional: it loads everywhere. If the plugin needs an external tool,
+add it next to the others in step 5 of `install.ps1` and `install.sh`.
 
 ## Settings worth knowing
 
