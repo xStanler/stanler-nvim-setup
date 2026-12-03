@@ -16,14 +16,37 @@
 #   NVIM_EXISTING=delete or NVIM_EXISTING=backup
 #   NVIM_PLUGINS=all, or names to turn on: NVIM_PLUGINS=lsp,telescope,claude
 #   NVIM_UPDATE=1   (same as --update)
+#
+# After the first install, the `stanler-nvim` command runs this script from anywhere:
+#   stanler-nvim --update    pull the latest config, add new plugins, sync plugins and tools
+#   stanler-nvim --clean     delete old backups (<folder>.bak-<date>) left by the installer
+#   stanler-nvim --uninstall remove the setup (asks what: config, plugins, Neovim, tools...)
+#   stanler-nvim --help
 
 set -euo pipefail
 
 UPDATE="${NVIM_UPDATE:-}"
+CLEAN=""
+UNINSTALL=""
 for arg in "$@"; do
 	case "$arg" in
 		-u | -update | --update) UPDATE=1 ;;
-		*) echo "Unknown option: $arg (did you mean --update?)"; exit 1 ;;
+		-c | -clean | --clean) CLEAN=1 ;;
+		-uninstall | --uninstall) UNINSTALL=1 ;;
+		-h | -help | --help)
+			cat <<'HELP'
+stanler-nvim: install and update the stanler Neovim setup
+
+  stanler-nvim             install, or pull the latest config and sync plugins and tools
+  stanler-nvim --update    the same, and offer plugins you don't have yet
+  stanler-nvim --clean     delete old backups left by the installer (<folder>.bak-<date>)
+  stanler-nvim --uninstall remove the setup; asks what (config, plugins, Neovim, tools, backups)
+  stanler-nvim --help      this text
+
+Plugin versions:  :Lazy update in Neovim, then commit lazy-lock.json
+HELP
+			exit 0 ;;
+		*) echo "Unknown option: $arg (try --help)"; exit 1 ;;
 	esac
 done
 
@@ -159,6 +182,34 @@ backup_path() {
 	echo "$target"
 }
 
+# Backups made by step 1: <config or data folder>.bak-<date>
+find_backups() {
+	local dir b
+	BACKUPS=()
+	for dir in "$CONFIG_DIR" "${DATA_DIRS[@]}"; do
+		for b in "$dir".bak-*; do [[ -d "$b" ]] && BACKUPS+=("$b"); done
+	done
+	return 0
+}
+
+# The `stanler-nvim` command: a link in ~/.local/bin to this script in the config folder
+install_launcher() {
+	local bin="$HOME/.local/bin" target="$CONFIG_DIR/install.sh"
+	if [[ "$(readlink "$bin/stanler-nvim" 2>/dev/null)" != "$target" ]]; then
+		step "Adding the stanler-nvim command ($bin/stanler-nvim)"
+		mkdir -p "$bin"
+		chmod +x "$target"
+		ln -sf "$target" "$bin/stanler-nvim"
+	fi
+	case ":$PATH:" in
+		*":$bin:"*) ;;
+		*) if ! grep -qs '\.local/bin' "$rc"; then
+			step "Adding ~/.local/bin to PATH in $rc"
+			echo 'export PATH="$HOME/.local/bin:$PATH"' >>"$rc"
+		fi ;;
+	esac
+}
+
 # Optional plugin groups: files in lua/stanler/plugins/ starting with "-- Plugin: Label | hint"
 NAMES=() LABELS=() HINTS=() STATES=() CHECKED=()
 load_groups() {
@@ -194,6 +245,79 @@ is_on() {
 }
 
 # ================================================================ run
+if [[ -n "$UNINSTALL" ]]; then
+	intro "stanler nvim setup: uninstall"
+	if pgrep -x nvim >/dev/null 2>&1; then
+		outro "Neovim is running. Close every nvim window and run the script again."; exit 1
+	fi
+	launcher="$HOME/.local/bin/stanler-nvim"
+	find_backups
+	# Reuse the plugin checklist: it shows LABELS/HINTS for the indexes in ASK
+	KEYS=(config data command neovim tools)
+	LABELS=("Config" "Plugins, language servers, history" "stanler-nvim command" "Neovim" "Plugin tools")
+	HINTS=("$CONFIG_DIR" "${DATA_DIRS[*]}" "$launcher" "installed with mise" "node, java, ripgrep, fd, imagemagick, tectonic (other programs may use them)")
+	CHECKED=(1 1 1 1 0)
+	if ((${#BACKUPS[@]} > 0)); then
+		KEYS+=(backups); LABELS+=("Old backups"); HINTS+=("${BACKUPS[*]}"); CHECKED+=(0)
+	fi
+	NAMES=() ASK=()
+	for i in "${!KEYS[@]}"; do ASK+=("$i"); done
+	if has_tty; then
+		select_many "What do you want to remove?" || { outro "Nothing changed."; exit 0; }
+		any=""; for i in "${!KEYS[@]}"; do [[ ${CHECKED[i]} == 1 ]] && any=1; done
+		[[ -n "$any" ]] || { outro "Nothing changed."; exit 0; }
+		select_one "Remove it for good?" "No, keep everything" "Yes, remove it"
+		[[ "$CHOICE" == 1 ]] || { outro "Nothing changed."; exit 0; }
+	elif [[ "${NVIM_UNINSTALL:-}" != yes ]]; then
+		outro "No terminal to ask. Set NVIM_UNINSTALL=yes to remove config, plugins, the command and Neovim."; exit 1
+	fi
+	picked() { local i; for i in "${!KEYS[@]}"; do [[ "${KEYS[i]}" == "$1" && ${CHECKED[i]} == 1 ]] && return 0; done; return 1; }
+	remove_dir() { if [[ -e "$1" ]]; then step "Deleting $1"; rm -rf "$1"; fi; }
+
+	cd "$HOME" # don't stay inside a folder we delete
+	if picked config; then remove_dir "$CONFIG_DIR"; fi
+	if picked data; then for d in "${DATA_DIRS[@]}"; do remove_dir "$d"; done; fi
+	if picked backups; then for b in "${BACKUPS[@]}"; do remove_dir "$b"; done; fi
+	if picked command && [[ -L "$launcher" || -e "$launcher" ]]; then step "Deleting $launcher"; rm -f "$launcher"; fi
+	if command -v mise >/dev/null; then
+		if picked neovim; then step "Removing Neovim (mise)"; mise unuse -g neovim >/dev/null 2>&1 || true; fi
+		if picked tools; then
+			step "Removing plugin tools (mise)"
+			for t in node java ripgrep fd imagemagick github:tectonic-typesetting/tectonic; do mise unuse -g "$t" >/dev/null 2>&1 || true; done
+		fi
+	elif picked neovim || picked tools; then
+		note "mise not found: Neovim and tools were not removed."
+	fi
+	note "Kept: git, mise, the PDF viewer, and the mise/PATH lines in your shell rc."
+	outro "Uninstalled."
+	exit 0
+fi
+
+if [[ -n "$CLEAN" ]]; then
+	intro "stanler nvim setup: clean"
+	find_backups
+	((${#BACKUPS[@]} > 0)) || { outro "No backups to delete."; exit 0; }
+	# Reuse the plugin checklist: it shows LABELS/HINTS for the indexes in ASK
+	NAMES=() LABELS=() HINTS=() CHECKED=() ASK=()
+	for i in "${!BACKUPS[@]}"; do
+		LABELS+=("${BACKUPS[i]}"); HINTS+=("$(du -sh "${BACKUPS[i]}" 2>/dev/null | cut -f1)"); CHECKED+=(1); ASK+=("$i")
+	done
+	if has_tty; then
+		select_many "Which backups do you want to delete?" || { outro "Nothing changed."; exit 0; }
+	else
+		note "No terminal to ask: deleting every backup."
+	fi
+	n=0
+	for i in "${!BACKUPS[@]}"; do
+		[[ ${CHECKED[i]} == 1 ]] || continue
+		step "Deleting ${BACKUPS[i]}"
+		rm -rf "${BACKUPS[i]}"
+		n=$((n + 1))
+	done
+	if ((n == 0)); then outro "Nothing changed."; else outro "Deleted $n backup(s)."; fi
+	exit 0
+fi
+
 intro "stanler nvim setup${UPDATE:+: update}"
 
 # 1. Existing Neovim setup (anything in the config folder that isn't this repo)
@@ -260,7 +384,16 @@ if [[ ! -d "$CONFIG_DIR" ]]; then
 	git clone -q "$REPO" "$CONFIG_DIR"
 else
 	step "Config already installed, pulling latest"
-	git -C "$CONFIG_DIR" pull -q --ff-only
+	# lazy.nvim rewrites lazy-lock.json (e.g. without the plugins you turned off). The repo's copy wins:
+	# step 7 restores the pinned versions from it.
+	if ! git -C "$CONFIG_DIR" diff --quiet -- lazy-lock.json; then
+		note "Resetting local changes to lazy-lock.json (run :Lazy update after, and commit, to bump plugins)"
+		git -C "$CONFIG_DIR" checkout -q -- lazy-lock.json
+	fi
+	git -C "$CONFIG_DIR" pull -q --ff-only || {
+		outro "git pull failed: you have local changes in $CONFIG_DIR. Commit or stash them (git -C \"$CONFIG_DIR\" stash), then run again."
+		exit 1
+	}
 fi
 
 # 4. Choose plugins
@@ -363,9 +496,14 @@ if is_on lsp; then
 	nvim --headless "+MasonInstall clangd pyright jdtls typescript-language-server texlab" +qa
 fi
 
+# 8. The stanler-nvim command, and a reminder about old backups
+install_launcher
+find_backups
+if ((${#BACKUPS[@]} > 0)); then note "${#BACKUPS[@]} old backup(s) kept. Delete them with: stanler-nvim --clean"; fi
+
 if is_on claude && ! command -v claude >/dev/null; then
 	note "Claude Code needs the claude CLI: curl -fsSL https://claude.ai/install.sh | bash"
 fi
-note "Change plugins later: run with --update, or edit $CONF_FILE"
+note "Update later: stanler-nvim --update (or edit $CONF_FILE)"
 note "Tip: use a Nerd Font in your terminal for icons, and kitty/WezTerm/Ghostty for image preview."
 outro "Done. Open a new terminal and run: nvim"

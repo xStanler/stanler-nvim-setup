@@ -45,15 +45,19 @@ The installer asks which plugins you want. Everything is checked; uncheck what y
 Your choice is saved in `plugins.conf` in the config folder (git ignores it). Tools are installed only for the plugins
 you pick: no Node/Java/language servers without *Language servers*, no tectonic or PDF viewer without *LaTeX*.
 
-**Add plugins later**, ones you left out or new ones from a later version, with `-update`. It pulls the latest
+**Add plugins later**, ones you left out or new ones from a later version, with `--update`. It pulls the latest
 config and asks only about the plugins you don't have yet (new ones checked, ones you turned down unchecked):
 
+```sh
+stanler-nvim --update
+```
+
+If you don't have the `stanler-nvim` command yet (installed before it existed), run the installer once more, or:
+
 ```powershell
-.\install.ps1 -Update     # from the config folder, or without a clone:
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.ps1))) -Update
 ```
 ```sh
-~/.config/nvim/install.sh --update     # or without a clone:
 curl -fsSL https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.sh | bash -s -- --update
 ```
 
@@ -143,6 +147,23 @@ Notes:
   curl -fsSL https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.sh | NVIM_EXISTING=delete bash
   ```
 
+### The `stanler-nvim` command
+
+The installer adds a `stanler-nvim` command (in `~/.local/bin` on every OS) that runs it from anywhere:
+
+| Command | What it does |
+|---|---|
+| `stanler-nvim` | Pull the latest config, then sync plugins, language servers and tools |
+| `stanler-nvim --update` | The same, and offer plugins you don't have yet |
+| `stanler-nvim --clean` | Delete old backups (`<folder>.bak-<date>`). Lists them with their size; pick which ones |
+| `stanler-nvim --uninstall` | Remove the setup. Asks what: config, plugins/language servers/history, the command and Neovim (checked), plugin tools and old backups (unchecked, other programs may use Node or Java), then asks to confirm |
+| `stanler-nvim --help` | List the options |
+
+Updating resets local changes to `lazy-lock.json` first: lazy.nvim rewrites it (for example without the plugins
+you turned off), and the repo's copy is what gets installed. To bump plugin versions, use `:Lazy update` and commit.
+
+`--uninstall` keeps git, mise and the PDF viewer. Without a terminal (scripts) it needs `NVIM_UNINSTALL=yes`.
+
 ### Recommended extras (not installed by the script)
 
 - A **[Nerd Font](https://www.nerdfonts.com)** set as your terminal font. Without it, icons show as boxes.
@@ -164,7 +185,10 @@ Notes:
 | Which server is attached? | `:checkhealth vim.lsp` |
 | Update tools (Node, Java…) | `mise upgrade` in a terminal |
 | Sync config to another machine | `git pull` in the config folder, then `:Lazy restore` |
-| Add / remove plugins | installer with `-update`, or edit `plugins.conf` ([details](#choosing-plugins)) |
+| Add / remove plugins | `stanler-nvim --update`, or edit `plugins.conf` ([details](#choosing-plugins)) |
+| Update everything | `stanler-nvim --update` |
+| Delete old backups | `stanler-nvim --clean` |
+| Uninstall | `stanler-nvim --uninstall` |
 
 ### Language servers
 

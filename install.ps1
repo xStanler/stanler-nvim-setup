@@ -15,9 +15,45 @@
 #   $env:NVIM_EXISTING = "delete" or "backup"
 #   $env:NVIM_PLUGINS  = "all", or names to turn on: "lsp,telescope,claude"
 #   $env:NVIM_UPDATE   = "1"   (same as -Update)
-param([switch]$Update)
+#
+# After the first install, the `stanler-nvim` command runs this script from anywhere:
+#   stanler-nvim --update    pull the latest config, add new plugins, sync plugins and tools
+#   stanler-nvim --clean     delete old backups (<folder>.bak-<date>) left by the installer
+#   stanler-nvim --uninstall remove the setup (asks what: config, plugins, Neovim, tools...)
+#   stanler-nvim --help
+param(
+	[switch]$Update,
+	[switch]$Clean,
+	[switch]$Uninstall,
+	[switch]$Help,
+	[Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
+)
 
 $ErrorActionPreference = "Stop"
+# Accept --update / --clean / --help as well (how PowerShell binds them depends on how it was started)
+foreach ($a in $Rest) {
+	switch -Regex ($a) {
+		'^--?(u|update)$' { $Update = $true }
+		'^--?(c|clean)$' { $Clean = $true }
+		'^--?uninstall$' { $Uninstall = $true }
+		'^(--?(h|help)|/\?)$' { $Help = $true }
+		default { throw "Unknown option: $a (try --help)" }
+	}
+}
+if ($Help) {
+	@"
+stanler-nvim: install and update the stanler Neovim setup
+
+  stanler-nvim             install, or pull the latest config and sync plugins and tools
+  stanler-nvim --update    the same, and offer plugins you don't have yet
+  stanler-nvim --clean     delete old backups left by the installer (<folder>.bak-<date>)
+  stanler-nvim --uninstall remove the setup; asks what (config, plugins, Neovim, tools, backups)
+  stanler-nvim --help      this text
+
+Plugin versions:  :Lazy update in Neovim, then commit lazy-lock.json
+"@
+	return
+}
 $Update = $Update -or [bool]$env:NVIM_UPDATE
 $Repo = if ($env:NVIM_CONFIG_REPO) { $env:NVIM_CONFIG_REPO } else { "https://github.com/xStanler/stanler-nvim-setup.git" }
 $RepoName = [IO.Path]::GetFileNameWithoutExtension($Repo)
@@ -158,6 +194,34 @@ function Get-BackupPath($path) {
 	$target
 }
 
+# Backups made by step 1: <config or data folder>.bak-<date>
+function Get-Backups {
+	foreach ($dir in $ConfigDir, $DataDir) {
+		Get-ChildItem -LiteralPath (Split-Path $dir) -Directory -Filter "$(Split-Path $dir -Leaf).bak-*" -ErrorAction SilentlyContinue
+	}
+}
+function Get-SizeText($path) {
+	$bytes = (Get-ChildItem -LiteralPath $path -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+	if ($bytes -ge 1GB) { "{0:N1} GB" -f ($bytes / 1GB) } elseif ($bytes -ge 1MB) { "{0:N0} MB" -f ($bytes / 1MB) } else { "{0:N0} KB" -f ($bytes / 1KB) }
+}
+
+# The `stanler-nvim` command: a small .cmd in ~\.local\bin that runs this script from the config folder
+function Install-Launcher {
+	$bin = Join-Path $env:USERPROFILE ".local\bin"
+	$launcher = Join-Path $bin "stanler-nvim.cmd"
+	$body = "@echo off`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"%LOCALAPPDATA%\nvim\install.ps1`" %*`r`n"
+	if (-not (Test-Path $launcher) -or (Get-Content $launcher -Raw) -ne $body) {
+		Step "Adding the stanler-nvim command ($launcher)"
+		New-Item -ItemType Directory -Force $bin | Out-Null
+		[IO.File]::WriteAllText($launcher, $body)
+	}
+	$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+	if (($userPath -split ";") -notcontains $bin) {
+		Step "Adding $bin to user PATH"
+		[Environment]::SetEnvironmentVariable("Path", "$bin;$userPath", "User")
+	}
+}
+
 # Optional plugin groups: files in lua/stanler/plugins/ starting with "-- Plugin: Label | hint"
 function Get-PluginGroups {
 	Get-ChildItem (Join-Path $ConfigDir "lua\stanler\plugins\*.lua") | Sort-Object Name | ForEach-Object {
@@ -186,6 +250,69 @@ function Write-PluginConf($groups) {
 }
 
 # ================================================================ run
+if ($Uninstall) {
+	Write-Intro "stanler nvim setup: uninstall"
+	if (Get-Process nvim -ErrorAction SilentlyContinue) { throw "Neovim is running. Close every nvim window and run the script again." }
+	$launcher = Join-Path $env:USERPROFILE ".local\bin\stanler-nvim.cmd"
+	$backups = @(Get-Backups)
+	$items = @(
+		[pscustomobject]@{ Key = "config"; Label = "Config"; Hint = $ConfigDir; Checked = $true }
+		[pscustomobject]@{ Key = "data"; Label = "Plugins, language servers, history"; Hint = $DataDir; Checked = $true }
+		[pscustomobject]@{ Key = "command"; Label = "stanler-nvim command"; Hint = $launcher; Checked = $true }
+		[pscustomobject]@{ Key = "neovim"; Label = "Neovim"; Hint = "installed with mise"; Checked = $true }
+		[pscustomobject]@{ Key = "tools"; Label = "Plugin tools"; Hint = "node, java, ripgrep, fd, imagemagick, tectonic (other programs may use them)"; Checked = $false }
+	)
+	if ($backups.Count -gt 0) {
+		$items += [pscustomobject]@{ Key = "backups"; Label = "Old backups"; Hint = (@($backups | ForEach-Object Name) -join ", "); Checked = $false }
+	}
+	if (Test-Interactive) {
+		if (-not (Select-Many "What do you want to remove?" $items)) { Write-Outro "Nothing changed."; return }
+		if (@($items | Where-Object Checked).Count -eq 0) { Write-Outro "Nothing changed."; return }
+		if ((Select-One "Remove it for good?" @("No, keep everything", "Yes, remove it")) -ne 1) { Write-Outro "Nothing changed."; return }
+	} elseif ($env:NVIM_UNINSTALL -ne "yes") {
+		throw "No terminal to ask. Set `$env:NVIM_UNINSTALL = 'yes' to remove config, plugins, the command and Neovim."
+	}
+	function Picked($key) { @($items | Where-Object { $_.Key -eq $key -and $_.Checked }).Count -gt 0 }
+	function Remove-Dir($path) { if (Test-Path -LiteralPath $path) { Step "Deleting $path"; Remove-Item -LiteralPath $path -Recurse -Force } }
+	function Remove-MiseTool($tool) { try { mise unuse -g $tool 2>$null | Out-Null } catch {} }
+
+	Set-Location $env:USERPROFILE # a folder can't be deleted while we're in it
+	if (Picked "config") { Remove-Dir $ConfigDir }
+	if (Picked "data") { Remove-Dir $DataDir }
+	if (Picked "backups") { foreach ($b in $backups) { Remove-Dir $b.FullName } }
+	if ((Picked "command") -and (Test-Path $launcher)) { Step "Deleting $launcher"; Remove-Item -LiteralPath $launcher -Force }
+	if (Get-Command mise -ErrorAction SilentlyContinue) {
+		if (Picked "neovim") { Step "Removing Neovim (mise)"; Remove-MiseTool "neovim" }
+		if (Picked "tools") {
+			Step "Removing plugin tools (mise)"
+			foreach ($t in "node", "java", "ripgrep", "fd", "imagemagick", "github:tectonic-typesetting/tectonic") { Remove-MiseTool $t }
+		}
+	} elseif ((Picked "neovim") -or (Picked "tools")) { Write-Note "mise not found: Neovim and tools were not removed." }
+	Write-Note "Kept: git, mise$(if (Get-Command SumatraPDF -ErrorAction SilentlyContinue) { ', SumatraPDF' }). Remove with: winget uninstall jdx.mise"
+	Write-Outro "Uninstalled."
+	return
+}
+
+if ($Clean) {
+	Write-Intro "stanler nvim setup: clean"
+	$backups = @(Get-Backups)
+	if ($backups.Count -eq 0) { Write-Outro "No backups to delete."; return }
+	$items = @($backups | ForEach-Object { [pscustomobject]@{ Label = $_.FullName; Hint = Get-SizeText $_.FullName; Checked = $true } })
+	if (Test-Interactive) {
+		if (-not (Select-Many "Which backups do you want to delete?" $items)) { Write-Outro "Nothing changed."; return }
+	} else {
+		Write-Note "No terminal to ask: deleting every backup."
+	}
+	$picked = @($items | Where-Object Checked)
+	if ($picked.Count -eq 0) { Write-Outro "Nothing changed."; return }
+	foreach ($it in $picked) {
+		Step "Deleting $($it.Label)"
+		Remove-Item -LiteralPath $it.Label -Recurse -Force
+	}
+	Write-Outro "Deleted $($picked.Count) backup(s)."
+	return
+}
+
 Write-Intro $(if ($Update) { "stanler nvim setup: update" } else { "stanler nvim setup" })
 
 # 1. Existing Neovim setup (anything in the config folder that isn't this repo)
@@ -234,7 +361,15 @@ if ($Fresh) {
 	git clone -q $Repo $ConfigDir
 } else {
 	Step "Config already installed, pulling latest"
+	# lazy.nvim rewrites lazy-lock.json (e.g. without the plugins you turned off). The repo's copy wins:
+	# step 7 restores the pinned versions from it.
+	git -C $ConfigDir diff --quiet -- lazy-lock.json
+	if ($LASTEXITCODE -ne 0) {
+		Write-Note "Resetting local changes to lazy-lock.json (run :Lazy update after, and commit, to bump plugins)"
+		git -C $ConfigDir checkout -q -- lazy-lock.json
+	}
 	git -C $ConfigDir pull -q --ff-only
+	if ($LASTEXITCODE -ne 0) { throw "git pull failed: you have local changes in $ConfigDir. Commit or stash them (git -C `"$ConfigDir`" stash), then run again." }
 }
 
 # 4. Choose plugins
@@ -307,9 +442,14 @@ if (On "lsp") {
 	nvim --headless "+MasonInstall clangd pyright jdtls typescript-language-server texlab" +qa
 }
 
+# 8. The stanler-nvim command, and a reminder about old backups
+Install-Launcher
+$backups = @(Get-Backups)
+if ($backups.Count -gt 0) { Write-Note "$($backups.Count) old backup(s) kept. Delete them with: stanler-nvim --clean" }
+
 if ((On "claude") -and -not (Get-Command claude -ErrorAction SilentlyContinue)) {
 	Write-Note "Claude Code needs the claude CLI: irm https://claude.ai/install.ps1 | iex"
 }
-Write-Note "Change plugins later: run with -Update, or edit $ConfFile"
+Write-Note "Update later: stanler-nvim --update (or edit $ConfFile)"
 Write-Note "Tip: use a Nerd Font in your terminal for icons, and WezTerm for image preview."
 Write-Outro "Done. Open a new terminal and run: nvim"
