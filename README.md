@@ -1,0 +1,252 @@
+# stanler-nvim-setup
+
+My Neovim setup. It installs itself, with the same result on **Windows, macOS and Linux**:
+one command on a fresh machine, then open `nvim`.
+
+- **Plugins**: [lazy.nvim](https://github.com/folke/lazy.nvim), pinned to exact versions by `lazy-lock.json`
+- **Language servers**: [Mason](https://github.com/mason-org/mason.nvim) + Neovim's built-in LSP. C/C++, Python, Java, JS/TS, LaTeX
+- **Tools** (Neovim, Node, Java, ripgrep…): [mise](https://mise.jdx.dev)
+
+---
+
+## Install
+
+### Windows (PowerShell)
+
+```powershell
+irm https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.ps1 | iex
+```
+
+### macOS / Linux
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.sh | bash
+```
+
+On macOS, install [Homebrew](https://brew.sh) first. On Linux the script uses `apt`, `dnf` or `pacman`, and asks for `sudo`.
+
+### What the script does
+
+| Step | Windows | macOS | Linux |
+|---|---|---|---|
+| System packages | winget: git, mise, SumatraPDF | brew: git, mise, Skim | git, curl, unzip, zathura (+ mise via mise.run) |
+| Clone config to | `%LOCALAPPDATA%\nvim` | `~/.config/nvim` | `~/.config/nvim` |
+| Tools via mise (global) | Neovim 0.12, Node LTS, Java 25, ripgrep, fd, ImageMagick, tectonic | same | same |
+| Put mise tools on PATH | adds shims to user PATH | `mise activate` in `.zshrc`/`.bashrc` | same |
+| Plugins | `:Lazy restore` (versions from `lazy-lock.json`) | same | same |
+| Language servers | clangd, pyright, jdtls, ts_ls, texlab | same | same |
+
+Running it again is safe. It updates the config with `git pull` and skips anything already installed.
+If the config folder already exists and is **not** a git clone, the script stops instead of overwriting it.
+
+When it finishes, **open a new terminal** (so PATH is reloaded) and run `nvim`.
+
+### Recommended extras (not installed by the script)
+
+- A **[Nerd Font](https://www.nerdfonts.com)** set as your terminal font. Without it, icons show as boxes.
+- A terminal with the **kitty graphics protocol** for image preview: [WezTerm](https://wezfurlong.org/wezterm/) (all OSes),
+  kitty or Ghostty. Windows Terminal can't show images.
+- A full TeX distribution (TeX Live / MiKTeX / MacTeX) only if you need `latexmk`. Otherwise tectonic is used.
+
+---
+
+## Everyday use
+
+| Task | How |
+|---|---|
+| Update plugins | `:Lazy update`, then commit the new `lazy-lock.json` |
+| Plugin status / profiling | `:Lazy` |
+| Language servers | `:Mason` (`i` install, `X` uninstall, `U` update all) |
+| Add a language server | add its name to `ensure_installed` in `lua/stanler/plugins/lsp.lua` |
+| Is something broken? | `:checkhealth`, `:checkhealth snacks` (images), `:checkhealth vim.lsp` |
+| Which server is attached? | `:checkhealth vim.lsp` |
+| Update tools (Node, Java…) | `mise upgrade` in a terminal |
+| Sync config to another machine | `git pull` in the config folder, then `:Lazy restore` |
+
+### Language servers
+
+| Language | Server | Needs |
+|---|---|---|
+| C / C++ | clangd | — (for projects: a `compile_commands.json`) |
+| Python | pyright | Node.js |
+| Java | jdtls | Java 25 (taken from mise, even if an older Java is on PATH) |
+| JavaScript / TypeScript | ts_ls | Node.js |
+| LaTeX | texlab | — |
+
+### Autocomplete
+
+The completion menu ([blink.cmp](https://github.com/saghen/blink.cmp)) opens while you type and pulls from:
+- **LSP**: code completion for every language above
+- **Path**: file and folder names
+- **Snippets**: [friendly-snippets](https://github.com/rafamadriz/friendly-snippets) for many languages
+  (e.g. `for`, `class`, `main` in C++; `begin`, `fig`, `eq` in LaTeX)
+- **Buffer**: words from open files
+
+### LaTeX
+
+Open a `.tex` file and press `\ll`. It compiles, and SumatraPDF / Skim / zathura opens the PDF.
+- With `latexmk` installed: compiles continuously and rebuilds on every save.
+- Without it: **tectonic** rebuilds on every save. It downloads missing packages by itself.
+
+The viewer reloads the PDF after every build, so you see the result live.
+
+### Image preview
+
+Open any image (`.png`, `.jpg`, `.gif`, `.webp`, `.pdf`…) to see it in the buffer. Images in Markdown
+render inline. Works in WezTerm / kitty / Ghostty. Run `:checkhealth snacks` if they don't show.
+
+---
+
+## Shortcuts
+
+`<leader>` is **Space**. `<C-x>` means Ctrl+x, `<S-x>` means Shift+x.
+
+### General
+
+| Keys | Mode | Action |
+|---|---|---|
+| `<C-d>` / `<C-u>` | normal | half page down / up, cursor stays centered |
+| `n` | normal | next search match, centered, then visual mode |
+| `q` | normal | visual **block** mode (replaces macro recording) |
+| `:W` | command | same as `:w` (typo guard) |
+| `<leader>cppt` | normal | replace buffer with a C++ template |
+
+### Files & search (Telescope)
+
+| Keys | Action |
+|---|---|
+| `<leader>pf` | find files |
+| `<C-p>` | find git-tracked files |
+| `<leader>ps` | grep for a word (asks for it) |
+
+Inside Telescope: `<C-n>`/`<C-p>` move, `<CR>` open, `<C-x>` split, `<C-v>` vertical split, `<Esc>` close.
+
+### File tree (nvim-tree)
+
+| Keys | Action |
+|---|---|
+| `<C-n>` | toggle tree |
+| `<leader>e` | reveal current file in the tree |
+| `<CR>` / `o` | open file / folder |
+| `u` | go up one folder |
+| `a` / `d` / `r` | add / delete / rename file |
+| `H` | show/hide dotfiles (hidden by default) |
+| `g?` | help with all tree keys |
+
+### Terminal
+
+| Keys | Action |
+|---|---|
+| `<leader>t` / `<leader>tr` | terminal on the right |
+| `<leader>td` | terminal at the bottom |
+| `:term` | terminal on the right |
+| `<Esc><Esc>` | leave terminal-insert mode |
+| `<C-w>` + `h/j/k/l` | move to another window, straight from the terminal |
+
+`<leader>t` waits about a second, in case you're typing `<leader>tr`/`<leader>td`. `<leader>tr` opens instantly.
+
+### Code (LSP)
+
+| Keys | Mode | Action |
+|---|---|---|
+| `gd` | normal | go to definition |
+| `gy` | normal | go to type definition |
+| `gi` | normal | go to implementation |
+| `gr` | normal | list references |
+| `K` | normal | hover documentation |
+| `[g` / `]g` | normal | previous / next diagnostic (error, warning) |
+| `<leader>rn` | normal | rename symbol |
+| `<leader>ca` | normal | code action (quick fix, import…) |
+| `<leader>f` | normal / visual | format file / selection |
+| `<C-o>` | normal | jump back (after `gd` etc.) |
+
+### Completion
+
+| Keys | Action |
+|---|---|
+| `<Tab>` / `<S-Tab>` | next / previous item (also jumps through snippet fields) |
+| `<CR>` | accept the selected item (just a newline when nothing is selected) |
+| `<C-space>` | open menu / toggle docs |
+| `<C-e>` | close menu |
+
+### Comments
+
+| Keys | Mode | Action |
+|---|---|---|
+| `gcc` | normal | toggle comment on line |
+| `gc` + motion | normal | toggle comment, e.g. `gcip` = paragraph |
+| `gc` | visual | toggle comment on selection |
+
+### Edit highlights (undo-glow)
+
+These work as usual, and briefly highlight what changed:
+
+| Keys | Action |
+|---|---|
+| `u` / `<C-r>` | undo / redo |
+| `p` / `P` | paste after / before |
+| `y` | yank (copy) |
+| `N`, `*`, `#`, `/` search | search matches |
+
+The cursor also leaves a short animated trail when it jumps ([smear-cursor](https://github.com/sphamba/smear-cursor.nvim)).
+
+### Git (gitsigns)
+
+Changed lines are marked in the left column: added, changed, deleted.
+
+| Keys | Action |
+|---|---|
+| `]h` / `[h` | next / previous change |
+| `<leader>hp` | preview the change |
+| `<leader>hs` | stage the change |
+| `<leader>hr` | reset (undo) the change |
+| `<leader>hb` | blame current line |
+| `<leader>hd` | diff the file against the index |
+
+### LaTeX (vimtex), in `.tex` files
+
+| Keys | Action |
+|---|---|
+| `\ll` | start / stop compiling |
+| `\lv` | show cursor position in the PDF |
+| `\le` | show errors |
+| `\lc` | clean auxiliary files |
+| `\lt` | table of contents |
+
+### Start screen (dashboard)
+
+| Key | Action |
+|---|---|
+| `f` | find files |
+| `g` | grep |
+| `c` | open config files |
+| `u` | update plugins |
+| `m` | Mason |
+
+---
+
+## Layout
+
+```
+init.lua                       base options, loads lua/stanler
+install.ps1 / install.sh       installers
+lazy-lock.json                 pinned plugin versions (commit it)
+lua/stanler/
+  remap.lua                    keymaps, tab width, terminal
+  lazy.lua                     lazy.nvim bootstrap (clones itself)
+  plugins/
+    ui.lua                     colorscheme, statusline, icons, dashboard, file tree
+    editor.lua                 telescope, autopairs, comments, image preview
+    lsp.lua                    Mason, language servers, LSP keys, completion
+    latex.lua                  vimtex + PDF viewer per OS
+    visual.lua                 undo-glow, smear-cursor, gitsigns
+```
+
+Every file in `lua/stanler/plugins/` returns a list of plugins. To add a plugin, add it to one
+of them (or create a new file) and restart Neovim. lazy.nvim installs it on startup.
+
+## Settings worth knowing
+
+- Tabs are real tab characters, **7 columns** wide (`remap.lua`).
+- Colorscheme is **onedark (darker)**. `:colorscheme rose-pine` switches for the session.
+- Dotfiles are hidden in the file tree (`H` toggles them).
