@@ -1,6 +1,8 @@
 -- LaTeX: vimtex compiles and opens a PDF viewer that refreshes on every build.
 --   \ll  start/stop compiling     \lv  jump to cursor position in PDF
 --   \le  show errors              \lc  clean aux files
+-- Jumping back (PDF -> Neovim) moves the cursor to that line of the .tex file:
+--   SumatraPDF: double-click    zathura: Ctrl+click    Skim: Cmd+Shift+click
 -- Uses latexmk (TeX Live / MiKTeX) when installed: recompiles on every save.
 -- Otherwise falls back to tectonic (single binary, installed by mise): compiles on save.
 
@@ -12,7 +14,10 @@ local function viewer()
 		end
 		vim.g.vimtex_view_method = "general"
 		vim.g.vimtex_view_general_viewer = sumatra
+		-- -forward-search: \lv jumps from Neovim to the PDF
+		-- -inverse-search: double-click in the PDF jumps back to Neovim
 		vim.g.vimtex_view_general_options = "-reuse-instance -forward-search @tex @line @pdf"
+			.. [[ -inverse-search "nvim --headless -c \"VimtexInverseSearch %l '%f'\""]]
 	elseif vim.fn.has("mac") == 1 then
 		vim.g.vimtex_view_method = "skim"
 		vim.g.vimtex_view_skim_sync = 1
