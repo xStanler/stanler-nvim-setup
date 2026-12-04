@@ -427,6 +427,6 @@ add it next to the others in step 5 of `install.ps1` and `install.sh`.
 
 ## Settings worth knowing
 
-- Tab inserts **3 spaces**, and indenting uses 3 spaces too (`remap.lua`).
+- Tab inserts **4 spaces**, and indenting uses 4 spaces too (`remap.lua`).
 - Colorscheme is **onedark (darker)**. `:colorscheme rose-pine` switches for the session.
 - Dotfiles are hidden in the file tree (`H` toggles them).

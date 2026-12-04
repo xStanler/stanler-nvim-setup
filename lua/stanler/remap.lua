@@ -17,11 +17,11 @@ map("n", "n", "nzzv")
 map("c", "W", "w")
 map("n", "q", "<c-v>")
 
--- Tabs: Tab inserts 3 spaces
+-- Tabs: Tab inserts 4 spaces
 vim.opt.expandtab = true
-vim.opt.tabstop = 3
-vim.opt.shiftwidth = 3
-vim.opt.softtabstop = 3
+vim.opt.tabstop = 4
+vim.opt.shiftwidth = 4
+vim.opt.softtabstop = 4
 
 vim.opt.updatetime = 300
 vim.opt.signcolumn = "yes" -- room for git and LSP signs, so text doesn't shift
@@ -55,16 +55,16 @@ function InsertCppTemplate()
 		"#include <iostream>",
 		"",
 		"int main() {",
-		"   std::ios_base::sync_with_stdio(false); std::cin.tie(0);",
+		"    std::ios_base::sync_with_stdio(false); std::cin.tie(0);",
 		"",
-		"   ",
+		"    ",
 		"",
-		"   return 0;",
+		"    return 0;",
 		"}"
 	}
 
 	vim.api.nvim_buf_set_lines(0, 0, -1, false, lines)
-	vim.api.nvim_win_set_cursor(0, {6, 3})
+	vim.api.nvim_win_set_cursor(0, {6, 4})
 
 end
 
