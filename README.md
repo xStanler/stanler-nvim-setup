@@ -75,6 +75,7 @@ that it's available.
 | Comment (`comment`) | `gcc` / `gc` to comment | |
 | Start screen (`dashboard`) | dashboard with recent files and projects | |
 | Git signs (`gitsigns`) | changed lines in the sign column, hunk actions | |
+| Harpoon (`harpoon`) | mark files and jump straight to them | |
 | Image preview (`image`) | images and PDFs inside Neovim | ImageMagick |
 | LaTeX (`latex`) | vimtex, live PDF preview | tectonic, SumatraPDF / Skim / zathura |
 | Language servers (`lsp`) | LSP + autocomplete | Node, Java 25, clangd, pyright, jdtls, ts_ls, texlab |
@@ -265,10 +266,21 @@ Keys for an optional plugin only exist if you installed it.
 | Keys | Action |
 |---|---|
 | `<leader>pf` | find files |
-| `<C-p>` | find git-tracked files |
+| `<C-p>` | find git-tracked files (all files outside a git repo) |
 | `<leader>ps` | grep for a word (asks for it) |
 
 Inside Telescope: `<C-n>`/`<C-p>` move, `<CR>` open, `<C-x>` split, `<C-v>` vertical split, `<Esc>` close.
+
+### Harpoon
+
+[Harpoon](https://github.com/ThePrimeagen/harpoon/tree/harpoon2) keeps a short list of the files you work on, so you can jump to them with one key.
+
+| Keys | Action |
+|---|---|
+| `<leader>m` | mark the current file (adds it to the list) |
+| `<C-e>` | open / close the list. Edit it like text: `dd` removes a file, reorder lines, `<CR>` opens one |
+| `<leader>1` … `<leader>4` | jump to file 1 … 4 |
+ list is kept per project folder and survives restarts.
 
 ### File tree (nvim-tree)
 
