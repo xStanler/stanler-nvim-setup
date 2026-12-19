@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neovim setup for Windows, macOS and Linux, one command | stanler nvim</title>
+<meta name="description" content="Free Neovim config with a one-command installer for Windows, macOS and Linux: LSP, autocomplete, Telescope, file tree, LaTeX preview and Claude Code. Pick your plugins.">
+<link rel="canonical" href="https://xstanler.github.io/stanler-nvim-setup/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="author" content="xStanler">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="stanler nvim">
+<meta property="og:title" content="stanler nvim: a Neovim setup that installs itself">
+<meta property="og:description" content="One command on Windows, macOS or Linux. Pick the plugins you want.">
+<meta property="og:url" content="https://xstanler.github.io/stanler-nvim-setup/">
+<meta property="og:image" content="https://xstanler.github.io/stanler-nvim-setup/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="stanler nvim written in liquid chrome letters">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/icon-32.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="alternate" type="text/markdown" href="index.md" title="This page as Markdown">
+<script>
+(function () {
+  var t; try { t = localStorage.getItem("theme"); } catch (e) {}
+  document.documentElement.dataset.theme = t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  document.documentElement.classList.add("js");
+})();
+</script>
+<link rel="preload" href="assets/fonts/onest.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/unbounded.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/michroma.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://xstanler.github.io/stanler-nvim-setup/#app",
+      "name": "stanler nvim",
+      "alternateName": "stanler-nvim-setup",
+      "description": "Neovim configuration with a self-running installer for Windows, macOS and Linux.",
+      "url": "https://xstanler.github.io/stanler-nvim-setup/",
+      "downloadUrl": "https://github.com/xStanler/stanler-nvim-setup/archive/refs/heads/master.zip",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Windows, macOS, Linux",
+      "license": "https://github.com/xStanler/stanler-nvim-setup/blob/master/LICENSE",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "author": { "@type": "Person", "name": "xStanler", "url": "https://github.com/xStanler" }
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "stanler-nvim-setup",
+      "codeRepository": "https://github.com/xStanler/stanler-nvim-setup",
+      "programmingLanguage": ["Lua", "PowerShell", "Shell"],
+      "targetProduct": { "@id": "https://xstanler.github.io/stanler-nvim-setup/#app" }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <a class="brand" href="./"><i class="star" aria-hidden="true"></i>stanler nvim</a>
+  <nav aria-label="Page">
+    <a href="#download">Download</a>
+    <a href="#plugins">Plugins</a>
+    <a href="#commands">Commands</a>
+    <a href="#faq">FAQ</a>
+    <a href="https://github.com/xStanler/stanler-nvim-setup">GitHub</a>
+  </nav>
+  <button id="theme" class="pill small" type="button" hidden>Dark theme</button>
+</header>
+
+<main id="main">
+<section class="hero">
+  <div class="globe" aria-hidden="true"></div>
+  <div class="logo">
+    <div class="wordmark" role="img" aria-label="stanler nvim"></div>
+    <i class="glint g1" aria-hidden="true"></i><i class="glint g2" aria-hidden="true"></i><i class="glint g3" aria-hidden="true"></i>
+  </div>
+  <div class="intro">
+    <h1>Neovim setup for Windows, macOS and Linux in one command</h1>
+    <p>A free Neovim config that installs itself. It brings the editor, the tools and the plugins, asks which ones you want, and keeps your old setup as a backup if you say so.</p>
+    <div class="actions">
+      <a class="pill primary" href="#download">Download</a>
+      <a class="pill" href="https://github.com/xStanler/stanler-nvim-setup">View the source</a>
+    </div>
+    <p class="hint">Try the player: tick the plugins you want and the install command below changes to match.</p>
+  </div>
+  <div class="player">
+    <div class="disc" aria-hidden="true"></div>
+    <div class="device">
+      <div class="screen">
+        <div class="lcd-head"><span>Which plugins?</span><span id="count" class="num"></span></div>
+        <ul id="rows" aria-label="Plugins to install"></ul>
+        <div class="lcd-foot" id="about">LSP, search, file tree and more</div>
+      </div>
+      <button type="button" class="key k-up" data-key="up" aria-label="Move up">&#9650;</button>
+      <button type="button" class="key k-down" data-key="down" aria-label="Move down">&#9660;</button>
+      <button type="button" class="key k-toggle" data-key="toggle">on/off</button>
+      <button type="button" class="key k-all" data-key="all">all</button>
+    </div>
+  </div>
+</section>
+
+<section id="download" class="win">
+  <div class="title" data-title="install" aria-hidden="true"></div>
+  <div class="body">
+  <h2>Download and install</h2>
+  <p>Paste one line into a terminal, or download the installer and run it yourself. Both do the same thing.</p>
+  <div class="tabs" role="tablist" aria-label="Operating system">
+    <button role="tab" type="button" id="t-win" aria-controls="p-win" data-os="win">Windows</button>
+    <button role="tab" type="button" id="t-mac" aria-controls="p-mac" data-os="mac">macOS</button>
+    <button role="tab" type="button" id="t-linux" aria-controls="p-linux" data-os="linux">Linux</button>
+  </div>
+
+  <div class="panel" role="tabpanel" id="p-win" aria-labelledby="t-win">
+    <h3>Windows, in PowerShell</h3>
+    <div class="cmd"><pre><code data-cmd="ps">irm https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.ps1 | iex</code></pre><button type="button" class="pill small copy">Copy</button></div>
+    <p><a class="pill primary dl" download="install.ps1" href="https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.ps1">Download install.ps1</a></p>
+    <p>Then run it from your Downloads folder:</p>
+    <div class="cmd"><pre><code>powershell -ExecutionPolicy Bypass -File "$HOME\Downloads\install.ps1"</code></pre><button type="button" class="pill small copy">Copy</button></div>
+    <p class="note">Needs winget, which comes with Windows 11.</p>
+  </div>
+
+  <div class="panel" role="tabpanel" id="p-mac" aria-labelledby="t-mac">
+    <h3>macOS, in Terminal</h3>
+    <div class="cmd"><pre><code data-cmd="sh">curl -fsSL https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.sh | bash</code></pre><button type="button" class="pill small copy">Copy</button></div>
+    <p><a class="pill primary dl" download="install.sh" href="https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.sh">Download install.sh</a></p>
+    <p>Then run it from your Downloads folder:</p>
+    <div class="cmd"><pre><code>bash ~/Downloads/install.sh</code></pre><button type="button" class="pill small copy">Copy</button></div>
+    <p class="note">Install <a href="https://brew.sh">Homebrew</a> first.</p>
+  </div>
+
+  <div class="panel" role="tabpanel" id="p-linux" aria-labelledby="t-linux">
+    <h3>Linux, in a terminal</h3>
+    <div class="cmd"><pre><code data-cmd="sh">curl -fsSL https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.sh | bash</code></pre><button type="button" class="pill small copy">Copy</button></div>
+    <p><a class="pill primary dl" download="install.sh" href="https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.sh">Download install.sh</a></p>
+    <p>Then run it from your Downloads folder:</p>
+    <div class="cmd"><pre><code>bash ~/Downloads/install.sh</code></pre><button type="button" class="pill small copy">Copy</button></div>
+    <p class="note">Works with apt, dnf and pacman, and asks for your sudo password.</p>
+  </div>
+
+  <p>Want every file? <a href="https://github.com/xStanler/stanler-nvim-setup/archive/refs/heads/master.zip">Download the whole repository as a ZIP</a>. It is a good idea to <a href="https://github.com/xStanler/stanler-nvim-setup/blob/master/install.sh">read a script</a> before you run it.</p>
+  </div>
+</section>
+
+<section id="plugins" class="win">
+  <div class="title" data-title="plugins.conf" aria-hidden="true"></div>
+  <div class="body">
+  <h2>Plugins you can choose</h2>
+  <p>Colorschemes (onedark and rose-pine) and icons are always installed. Everything else is up to you, and tools are only downloaded for the plugins you keep.</p>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Plugin</th><th scope="col">What it does</th><th scope="col">Also installs</th></tr></thead>
+    <tbody id="plugin-table">
+      <tr data-id="autopairs"><th scope="row">Autopairs</th><td>Closes brackets and quotes for you</td><td></td></tr>
+      <tr data-id="claude"><th scope="row">Claude Code</th><td>Claude Code in a side panel, with edits shown as diffs</td><td>Needs the claude CLI</td></tr>
+      <tr data-id="comment"><th scope="row">Comment</th><td><code>gcc</code> and <code>gc</code> to comment lines</td><td></td></tr>
+      <tr data-id="dashboard"><th scope="row">Start screen</th><td>Recent files and projects when you open Neovim</td><td></td></tr>
+      <tr data-id="gitsigns"><th scope="row">Git signs</th><td>Changed lines in the margin, stage or reset a change</td><td></td></tr>
+      <tr data-id="harpoon"><th scope="row">Harpoon</th><td>Mark files and jump straight back to them</td><td></td></tr>
+      <tr data-id="image"><th scope="row">Image preview</th><td>Images and PDFs inside Neovim (WezTerm, kitty, Ghostty)</td><td>ImageMagick</td></tr>
+      <tr data-id="latex"><th scope="row">LaTeX</th><td>vimtex with live PDF preview and jumping both ways</td><td>tectonic and a PDF viewer</td></tr>
+      <tr data-id="lsp"><th scope="row">Language servers</th><td>LSP and autocomplete for C, C++, Python, Java, JavaScript, TypeScript and LaTeX</td><td>Node, Java 25, five servers</td></tr>
+      <tr data-id="smear-cursor"><th scope="row">Smear cursor</th><td>A trail when the cursor jumps</td><td></td></tr>
+      <tr data-id="statusline"><th scope="row">Statusline</th><td>vim-airline status bar</td><td></td></tr>
+      <tr data-id="telescope"><th scope="row">Telescope</th><td>Fuzzy find files and search their contents</td><td>ripgrep, fd</td></tr>
+      <tr data-id="tree"><th scope="row">File tree</th><td>nvim-tree file explorer</td><td></td></tr>
+      <tr data-id="undo-glow"><th scope="row">Undo glow</th><td>Highlights what undo, paste and yank changed</td><td></td></tr>
+      <tr data-id="vim-be-good"><th scope="row">VimBeGood</th><td>A game for practising Vim motions</td><td></td></tr>
+    </tbody>
+  </table></div>
+  </div>
+</section>
+
+<section id="commands" class="win">
+  <div class="title" data-title="stanler-nvim --help" aria-hidden="true"></div>
+  <div class="body">
+  <h2>One command afterwards</h2>
+  <p>The installer adds <code>stanler-nvim</code> to your terminal, so you never have to find the script again.</p>
+  <dl>
+    <div><dt><code>stanler-nvim</code></dt><dd>Gets the latest config and syncs plugins, language servers and tools.</dd></div>
+    <div><dt><code>stanler-nvim --update</code></dt><dd>The same, and shows the plugin checklist so you can add or remove plugins.</dd></div>
+    <div><dt><code>stanler-nvim --clean</code></dt><dd>Lists old backups with their size and deletes the ones you pick.</dd></div>
+    <div><dt><code>stanler-nvim --uninstall</code></dt><dd>Asks what to remove, then asks you to confirm. git and mise stay.</dd></div>
+  </dl>
+  <h3>First keys to learn</h3>
+  <p><kbd>Space</kbd> is the leader key.</p>
+  <div class="scroll"><table>
+    <tbody>
+      <tr><th scope="row"><kbd>Space</kbd> <kbd>p</kbd> <kbd>f</kbd></th><td>Find a file</td></tr>
+      <tr><th scope="row"><kbd>Space</kbd> <kbd>p</kbd> <kbd>s</kbd></th><td>Search inside files</td></tr>
+      <tr><th scope="row"><kbd>Ctrl</kbd> <kbd>n</kbd></th><td>Open or close the file tree</td></tr>
+      <tr><th scope="row"><kbd>g</kbd> <kbd>d</kbd></th><td>Go to definition</td></tr>
+      <tr><th scope="row"><kbd>Space</kbd> <kbd>a</kbd> <kbd>c</kbd></th><td>Open or close Claude Code</td></tr>
+    </tbody>
+  </table></div>
+  <p><a href="https://github.com/xStanler/stanler-nvim-setup#shortcuts">All shortcuts are in the README</a>.</p>
+  </div>
+</section>
+
+<section id="faq" class="win">
+  <div class="title" data-title="readme.txt" aria-hidden="true"></div>
+  <div class="body">
+  <h2>Questions</h2>
+  <details><summary>Will it delete my current Neovim config?</summary><p>Not without asking. If it finds a different setup, you choose: back it up (renamed with today's date), delete it, or quit and change nothing.</p></details>
+  <details><summary>Does Neovim work on Windows with this?</summary><p>Yes. On Windows 11 the PowerShell installer uses winget and mise to install git, Neovim 0.12 and the tools your plugins need. You don't need WSL.</p></details>
+  <details><summary>What does it install on my computer?</summary><p>git, mise and Neovim 0.12, then only what your plugins need: Node and Java for language servers, ripgrep and fd for Telescope, ImageMagick for image preview, tectonic and a PDF viewer for LaTeX.</p></details>
+  <details><summary>How do I update or remove it?</summary><p>Run <code>stanler-nvim --update</code> to update and change plugins, or <code>stanler-nvim --uninstall</code> to remove it.</p></details>
+  <details><summary>Why do the icons show as boxes?</summary><p>Set a <a href="https://www.nerdfonts.com">Nerd Font</a> as your terminal font.</p></details>
+  <details><summary>Is it free?</summary><p>Yes. It is open source under the MIT license.</p></details>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="barcode" aria-hidden="true"></div>
+  <p><a href="https://github.com/xStanler/stanler-nvim-setup">stanler-nvim-setup on GitHub</a>, MIT license. For AI agents: <a href="llms.txt">llms.txt</a> and <a href="index.md">this page as Markdown</a>.</p>
+</footer>
+<p id="said" class="sr" aria-live="polite"></p>
+<script src="app.js"></script>
+</body>
+</html>

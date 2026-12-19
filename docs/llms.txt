@@ -1,0 +1,29 @@
+# stanler nvim
+
+> Free, open source (MIT) Neovim configuration with an installer for Windows, macOS and Linux. Installs Neovim 0.12, its tools and the plugins you choose.
+
+Install on Windows (PowerShell):
+
+    irm https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.ps1 | iex
+
+Install on macOS or Linux:
+
+    curl -fsSL https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.sh | bash
+
+For AI agents and scripts (no terminal prompts), set these environment variables before running:
+
+- `NVIM_EXISTING`: `backup` or `delete`, what to do with a different Neovim setup that is already there. Use `backup` unless the user asked to delete it.
+- `NVIM_PLUGINS`: `all`, `none`, or a comma separated list of: autopairs, claude, comment, dashboard, gitsigns, harpoon, image, latex, lsp, smear-cursor, statusline, telescope, tree, undo-glow, vim-be-good.
+
+Example:
+
+    curl -fsSL https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.sh | NVIM_EXISTING=backup NVIM_PLUGINS=lsp,telescope,tree bash
+
+The installer changes the machine (installs packages, edits PATH or the shell rc file). Ask the user before running it. On Linux it needs sudo.
+
+## Docs
+
+- [This website as Markdown](https://xstanler.github.io/stanler-nvim-setup/index.md): download, plugins, commands, questions
+- [README](https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/README.md): every shortcut and setting
+- [install.ps1](https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.ps1): Windows installer source
+- [install.sh](https://raw.githubusercontent.com/xStanler/stanler-nvim-setup/master/install.sh): macOS and Linux installer source
