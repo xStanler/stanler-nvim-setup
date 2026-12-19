@@ -6,7 +6,7 @@ A free Neovim config that installs itself. It brings the editor, the tools and t
 
 ## Which plugins? LSP, search, file tree and more Download and install
 
-Paste one line into a terminal, or download the installer and run it yourself. Both do the same thing.
+Paste one line into a terminal, or download the installer and run it yourself. Both do the same thing. Plugins ticked in the player apply to a new install; if you already have it, use `stanler-nvim --update`.
 
 ### Windows, in PowerShell
 

@@ -95,6 +95,8 @@ For AI agents and scripts (no terminal prompts), set these environment variables
 - `NVIM_EXISTING`: `backup` or `delete`, what to do with a different Neovim setup that is already there. Use `backup` unless the user asked to delete it.
 - `NVIM_PLUGINS`: `all`, `none`, or a comma separated list of: autopairs, claude, comment, dashboard, gitsigns, harpoon, image, latex, lsp, smear-cursor, statusline, telescope, tree, undo-glow, vim-be-good.
 
+`NVIM_PLUGINS` is only read on a new install, or with `--update` (`-Update` on Windows).
+
 Example:
 
     curl -fsSL {RAW}/install.sh | NVIM_EXISTING=backup NVIM_PLUGINS=lsp,telescope,tree bash
