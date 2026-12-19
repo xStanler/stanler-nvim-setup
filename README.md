@@ -1,5 +1,7 @@
 # stanler-nvim-setup
 
+**Website: [xstanler.github.io/stanler-nvim-setup](https://xstanler.github.io/stanler-nvim-setup/)** (downloads, plugins, commands)
+
 My Neovim setup. It installs itself, with the same result on **Windows, macOS and Linux**:
 one command on a fresh machine, then open `nvim`.
 

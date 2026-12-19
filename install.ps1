@@ -438,7 +438,7 @@ try {
 	$Fresh = -not (Test-Path $ConfigDir)
 	if ($Fresh) {
 		Start-Step "Downloading the config"
-		Invoke-Native git @("clone", $Repo, $ConfigDir)
+		Invoke-Native git @("clone", "--single-branch", $Repo, $ConfigDir)
 	} else {
 		Start-Step "Updating the config"
 		# lazy.nvim rewrites lazy-lock.json; the repo's copy wins (the plugins step installs from it)

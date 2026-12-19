@@ -491,7 +491,7 @@ fresh=""
 if [[ ! -d "$CONFIG_DIR" ]]; then
 	fresh=1
 	start_step "Downloading the config"
-	run git clone "$REPO" "$CONFIG_DIR" || fail_step
+	run git clone --single-branch "$REPO" "$CONFIG_DIR" || fail_step
 else
 	start_step "Updating the config"
 	# lazy.nvim rewrites lazy-lock.json; the repo's copy wins (the plugins step installs from it)
