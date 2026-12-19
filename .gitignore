@@ -1,3 +1,4 @@
 node_modules/
 ttf/
 shots/
+__pycache__/

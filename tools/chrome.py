@@ -163,7 +163,7 @@ def wordmark_tall(theme):
 
 
 def device(theme):
-    """Player shell, 1200x1000 units. Screen and buttons are cut out / raised; HTML sits on top."""
+    """Player shell, 1200x1000 units. The screen is cut out; the screen and keys are HTML on top."""
     S = 2
     W, H = 1200 * S, 1000 * S
 
@@ -195,23 +195,6 @@ def device(theme):
     ring = melt(im, 2.5 * S)
     cr = shade(inflate(ring, 900), theme, ripple=.2, seed=5)
     col = col * (1 - ring[..., None]) + cr * ring[..., None]
-
-    # buttons
-    def raise_(shape, **kw):
-        nonlocal col
-        im, d = blank(); shape(d)
-        m = melt(im, 3 * S)
-        sh = ndi.shift(ndi.gaussian_filter(m, 9 * S), (8 * S, 0)) * .55
-        col = col * (1 - (sh * (1 - m))[..., None])
-        groove = smooth(0.02, .5, ndi.gaussian_filter(m, 4 * S)) * (1 - m)
-        col = col * (1 - .8 * groove[..., None])
-        c = shade(inflate(m, 800) * .8, theme, **kw)
-        col = col * (1 - m[..., None]) + c * m[..., None]
-
-    raise_(lambda d: rr(d, 200, 748, 400, 852, 52), ripple=.10, seed=1)   # up
-    raise_(lambda d: rr(d, 424, 748, 624, 852, 52), ripple=.10, seed=2)   # down
-    raise_(lambda d: rr(d, 648, 748, 848, 852, 52), ripple=.10, seed=4)   # toggle
-    raise_(lambda d: d.ellipse([876 * S, 730 * S, 1016 * S, 870 * S], fill=255), ripple=.12, seed=6)  # all/none
 
     rgba = np.dstack([np.clip(col, 0, 255), alpha * 255]).astype("uint8")
     save(Image.fromarray(rgba, "RGBA").resize((1200, 1000), Image.LANCZOS), f"device-{theme}.webp", q=84)
