@@ -80,6 +80,12 @@ server.listen(0, async () => {
   await moving.waitForTimeout(1200);
   console.log(JSON.stringify({ animates: first !== await frame() }));
   await moving.close();
+  const tall = await browser.newPage({ viewport: { width: 700, height: 900 }, deviceScaleFactor: 2, colorScheme: "dark", reducedMotion: "reduce" });
+  await tall.goto(base, { waitUntil: "networkidle" });
+  await tall.waitForSelector(".wordmark.glass", { timeout: 30000 });
+  const glass = await tall.evaluate(() => document.querySelector(".wordmark .liquid").toDataURL());
+  fs.writeFileSync(path.join(SHOTS, "glass-wordmark.png"), Buffer.from(glass.split(",")[1], "base64"));
+  await tall.close();
   const og = await browser.newPage({ viewport: { width: 1200, height: 630 } });
   await og.goto(require("url").pathToFileURL(path.join(__dirname, "og.html")).href, { waitUntil: "networkidle" });
   await og.screenshot({ path: path.join(DOCS, "assets", "og.png") });
